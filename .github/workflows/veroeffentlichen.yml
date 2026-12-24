@@ -1,0 +1,46 @@
+name: Veröffentlichen
+
+# Läuft, wenn ein Pull Request mit einer neuen APK zusammengeführt wurde.
+# Ein einfaches Hochladen auf main veröffentlicht nichts.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+    paths: ['veroeffentlichung/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: veroeffentlichen
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Fingerabdruck des Signaturschlüssels. Nur damit signierte Updates lassen sich installieren.
+      CERT: 463468f2e3ce343dc7f679bc9f46661bef9f691c1ddf24853a76f655adcb382a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - name: APK prüfen und veröffentlichen
+        run: |
+          set -euo pipefail
+          cd veroeffentlichung
+          VERSION=$(cat version.txt)
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Ungültige Version: $VERSION"; exit 1; }
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION ist schon veröffentlicht."
+            exit 0
+          fi
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --print-certs Tiefenlicht.apk | tee /tmp/certs
+          grep -q "$CERT" /tmp/certs || { echo "Falscher Signaturschlüssel"; exit 1; }
+          "$TOOLS/aapt2" dump badging Tiefenlicht.apk > /tmp/badging
+          grep -q "versionName='$VERSION'" /tmp/badging || { echo "APK und version.txt passen nicht zusammen"; exit 1; }
+          cp Tiefenlicht.apk "Tiefenlicht-$VERSION.apk"
+          gh release create "v$VERSION" "Tiefenlicht-$VERSION.apk" --title "Tiefenlicht $VERSION" \
+            --notes-file notizen.md --prerelease --target "$(git rev-parse HEAD)"

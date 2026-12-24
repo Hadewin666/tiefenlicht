@@ -1,0 +1,3 @@
+- Fünf Tasten unten statt drei. Halte eine Taste, um sie mit einer App oder Funktion zu belegen.
+- Ordner lassen sich jetzt auch über das Menü anlegen und füllen: App halten, „Neuer Ordner …“.
+- Im geöffneten Ordner kannst du die Apps auswählen und den Ordner umbenennen.

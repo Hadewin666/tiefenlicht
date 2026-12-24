@@ -36,6 +36,10 @@ Der Turm in der Mitte der Stadt leuchtet bis zum Akkustand. Unter der Uhr stehen
 
 Die Tests in `test/` laufen mit Robolectric. `werkzeug/apktest.sh` und `one.sh` prüfen dabei den Bytecode aus der fertigen APK statt des Quelltexts. Die Skripte erwarten ihre Hilfsdateien unter `~/tc`.
 
+## Veröffentlichen
+
+Eine neue Version kommt als Pull Request, der die signierte APK, `version.txt` und `notizen.md` in `veroeffentlichung/` austauscht. Nach dem Merge legt GitHub die Veröffentlichung selbst an, vorher werden Signatur und Versionsnummer geprüft.
+
 ## Schrift
 
 [Jura](https://github.com/google/fonts/tree/main/ofl/jura), SIL Open Font License, siehe `assets/jura_OFL.txt`.
