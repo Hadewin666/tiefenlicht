@@ -1,4 +1,3 @@
-- Der Wecker unter der Uhr öffnet jetzt die Weckerliste. Bisher fehlte dafür eine Berechtigung.
-- Die Stadt zeigt das Wetter aus Breezy Weather (ab Version 6.1): Sonne, Mond, Wolken, Regen, Schnee, Nebel, Wind und Gewitter.
-- Temperatur antippen öffnet die Vorhersage für die nächsten Stunden und Tage.
-- Unter „Anpassen“ lässt sich das Wetter abschalten.
+- Neu unter „Anpassen“: „Farbe und Motiv“ mit sofort sichtbarer Vorschau.
+- Acht Akzentfarben für die ganze Oberfläche samt Hologramm-Symbolen.
+- Fünf Motive für die Mitte: Atlantis, Lebensbaum, Strom, Weihnacht und Pyramide. Alle zeigen Akkustand, Lautstärken und Helligkeit.

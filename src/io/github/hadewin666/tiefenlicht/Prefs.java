@@ -13,7 +13,7 @@ class Prefs {
 
     private final SharedPreferences sp;
     boolean holoIcons, tilt, haptics, strip, weather;
-    int motion;
+    int motion, accent, motif;
 
     Prefs(Context c) {
         sp = c.getSharedPreferences("tiefenlicht", Context.MODE_PRIVATE);
@@ -22,12 +22,15 @@ class Prefs {
         haptics = sp.getBoolean("haptics", true);
         strip = sp.getBoolean("strip", true);
         weather = sp.getBoolean("weather", true);
+        accent = sp.getInt("accent", 0);
+        motif = sp.getInt("motif", City.ATLANTIS);
         motion = sp.getInt("motion", MOTION_FULL);
     }
 
     void save() {
         sp.edit().putBoolean("holoIcons", holoIcons).putBoolean("tilt", tilt)
-                .putBoolean("haptics", haptics).putBoolean("strip", strip).putBoolean("weather", weather).putInt("motion", motion).apply();
+                .putBoolean("haptics", haptics).putBoolean("strip", strip).putBoolean("weather", weather).putInt("motion", motion)
+                .putInt("accent", accent).putInt("motif", motif).apply();
     }
 
     /** Saved lines of the ring, see Slot, or null before the first start. */

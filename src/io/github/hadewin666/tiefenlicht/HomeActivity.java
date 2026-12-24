@@ -138,6 +138,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         holo = new HoloView(this, prefs, controls, strip, weather, keys, this);
         root.addView(holo);
         search = buildSearch();
+        colourSearch();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
         root.addView(search, lp);
         panel = new HoloPanel(this);
@@ -158,18 +159,21 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private void colourSearch() {
+        search.setHintTextColor(Tint.of(0xFF8CCBC9));
+        search.setTextColor(Tint.of(0xFFD8FFFA));
+        search.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
+        search.setPadding(dp(24), 0, dp(24), 0);
+    }
+
     private EditText buildSearch() {
         EditText e = new EditText(this);
         e.setHint("App suchen");
-        e.setHintTextColor(0xFF8CCBC9);
-        e.setTextColor(0xFFD8FFFA);
         e.setTextSize(17);
         e.setTypeface(Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        e.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
-        e.setPadding(dp(24), 0, dp(24), 0);
         e.setVisibility(View.GONE);
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -468,6 +472,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         String[] motion = {"Voll", "Sparsam", "Aus"};
         panel.begin("Anpassen", holo::release);
         if (!isDefaultHome()) panel.row("Als Startbildschirm festlegen", this::askForHome);
+        panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
         panel.row("Symbole", () -> prefs.holoIcons ? "Hologramm" : "Original", () -> {
             prefs.holoIcons = !prefs.holoIcons;
             prefs.save();
@@ -508,6 +513,35 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         });
         panel.row("Android-Einstellungen", () -> open(new Intent(Settings.ACTION_SETTINGS)));
         panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    /** Colour and figure. The sheet is low, so the choice shows at once behind it. */
+    private void appearance(boolean animate) {
+        panel.begin("Farbe und Motiv", holo::release).clear();
+        View[] colours = new View[Tint.NAMES.length], figures = new View[City.NAMES.length];
+        for (int i = 0; i < colours.length; i++) colours[i] = new Choice(this, i, i == prefs.accent, false);
+        for (int i = 0; i < figures.length; i++) figures[i] = new Choice(this, i, i == prefs.motif, true);
+        panel.section("Farbe · " + Tint.NAMES[prefs.accent]);
+        panel.choices(colours, Tint.NAMES, i -> {
+            if (i == prefs.accent) return;
+            prefs.accent = i;
+            restyle();
+            if (prefs.holoIcons) apps.reload();
+        });
+        panel.section("Motiv in der Mitte");
+        panel.choices(figures, City.NAMES, i -> {
+            if (i == prefs.motif) return;
+            prefs.motif = i;
+            restyle();
+        });
+        panel.open(animate);
+    }
+
+    private void restyle() {
+        prefs.save();
+        holo.restyle();
+        colourSearch();
+        appearance(false);
     }
 
     private boolean isDefaultHome() {

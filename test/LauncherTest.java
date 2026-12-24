@@ -359,6 +359,8 @@ public class LauncherTest {
         for (String code : new String[]{"clear", "partly_cloudy", "cloudy", "rain", "snow", "sleet", "hail", "fog", "wind", "thunderstorm"}) {
             weatherNow(code); frame(300); save("w-" + code + ".png");
         }
+        pick("Weihnacht"); act.panel.close(); weatherNow("snow"); frame(400); save("w-fir.png");
+        pick("Atlantis"); act.panel.close(); frame(300);
         act.weather.report.daylight = false;
         act.weather.report.code = "clear"; frame(50); save("w-night.png");
         tap(r.centerX(), r.centerY()); frame(600);
@@ -401,6 +403,53 @@ public class LauncherTest {
         launched = null; act.chip(Strip.ALARM);
         assertEquals("Uhr", launched.label);
     }
+
+    static View find(View v, String description) {
+        if (description.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            View f = find(((android.view.ViewGroup) v).getChildAt(i), description);
+            if (f != null) return f;
+        }
+        return null;
+    }
+    void pick(String name) throws Exception {
+        java.lang.reflect.Method m = HomeActivity.class.getDeclaredMethod("appearance", boolean.class); m.setAccessible(true);
+        m.invoke(act, false); frame(60);
+        View v = find(act.panel, name);
+        assertNotNull(name, v);
+        int[] p = new int[2]; v.getLocationInWindow(p);
+        tap(p[0] + v.getWidth() / 2f, p[1] + v.getHeight() / 2f); frame(60);
+        assertTrue(find(act.panel, name).isSelected());
+    }
+
+    @Test public void figuresCanBeChosen() throws Exception {
+        for (int i = 0; i < City.NAMES.length; i++) {
+            if (i > 0) pick(City.NAMES[i]);
+            if (i == 3) { frame(300); save("look-panel.png"); }
+            act.panel.close(); frame(500);
+            save("fig-" + i + ".png");
+            assertEquals(i, new Prefs(act).motif);
+            for (int charge : new int[]{0, 8, 45, 100}) { act.holo.setBattery(charge); frame(32); if (charge == 45) save("fig-" + i + "-45.png"); }
+            act.holo.setBattery(82);
+        }
+        sleepsWhenIdle();
+    }
+
+    @Test public void coloursCanBeChosen() throws Exception {
+        for (int i = 1; i < Tint.NAMES.length; i++) {
+            pick(Tint.NAMES[i]);
+            act.panel.close(); settleIcons(); save("tint-" + i + ".png");
+            assertEquals(i, new Prefs(act).accent);
+        }
+        pick("Gold"); frame(200); save("gold-panel.png"); act.panel.close();
+        act.holo.openArchive(true); frame(900); save("gold-apps.png");
+        act.holo.goHome(); frame(700); act.holo.openDeck(true); frame(900); save("gold-towers.png");
+        act.holo.goHome(); frame(700);
+        pick("Meer");
+        assertEquals(0, new Prefs(act).accent);
+    }
+
+    @After public void backToSea() { Tint.choose(0); }
 
     @Test public void settingsOpenAndRingEdits() throws Exception {
         tap(KEY5, H - 63 - 58 * 2.625f); frame(500);

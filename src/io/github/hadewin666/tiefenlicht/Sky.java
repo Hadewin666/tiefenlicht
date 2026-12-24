@@ -101,15 +101,15 @@ final class Sky {
         int tint = daylight ? HoloView.AMBER : 0xCFE9FF;
         paint.setStyle(Paint.Style.FILL);
         for (int i = 3; i >= 1; i--) {
-            paint.setColor(HoloView.alpha(tint, light * .09f));
+            paint.setColor(HoloView.raw(tint, light * .09f));
             c.drawCircle(x, y, r * (1 + i * .45f), paint);
         }
         if (daylight) {
-            paint.setColor(HoloView.alpha(tint, light * .55f));
+            paint.setColor(HoloView.raw(tint, light * .55f));
             c.drawCircle(x, y, r, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.6f * dp);
-            paint.setColor(HoloView.alpha(0xFFE2B0, light));
+            paint.setColor(HoloView.raw(0xFFE2B0, light));
             c.drawCircle(x, y, r, paint);
             for (int i = 0; i < 12; i++) {
                 double a = i * Math.PI / 6 + t * .12;
@@ -118,11 +118,11 @@ final class Sky {
             }
         } else {
             stamp(moon, x, y, r);
-            paint.setColor(HoloView.alpha(tint, light * .6f));
+            paint.setColor(HoloView.raw(tint, light * .6f));
             c.drawPath(work, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.4f * dp);
-            paint.setColor(HoloView.alpha(HoloView.ICE, light));
+            paint.setColor(HoloView.raw(HoloView.ICE, light));
             c.drawPath(work, paint);
         }
     }
@@ -153,10 +153,10 @@ final class Sky {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(1.5f * dp);
-        paint.setColor(HoloView.alpha(0x8FD8FF, light * (front ? .8f : .45f)));
+        paint.setColor(HoloView.raw(0x8FD8FF, light * (front ? .8f : .45f)));
         c.drawLines(lines, 0, ln, paint);
         paint.setStrokeWidth((front ? 3.6f : 2.6f) * dp);
-        paint.setColor(HoloView.alpha(0xF2FFFF, light * (front ? .95f : .55f)));
+        paint.setColor(HoloView.raw(0xF2FFFF, light * (front ? .95f : .55f)));
         c.drawPoints(dots, 0, dn, paint);
         paint.setStrokeCap(Paint.Cap.BUTT);
     }
@@ -217,7 +217,7 @@ final class Sky {
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth((flash > 0 ? 3.2f : 1.8f) * dp);
-        paint.setColor(HoloView.alpha(HoloView.AMBER, light * (flash > 0 ? 1 : .55f)));
+        paint.setColor(HoloView.raw(HoloView.AMBER, light * (flash > 0 ? 1 : .55f)));
         c.drawPath(work, paint);
     }
 }

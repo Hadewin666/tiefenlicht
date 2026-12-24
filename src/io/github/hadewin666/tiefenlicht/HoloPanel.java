@@ -27,6 +27,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /** A glass sheet that swings up from the console: app menu and settings. */
@@ -43,7 +44,7 @@ class HoloPanel extends FrameLayout {
         super(c);
         strong = Typeface.createFromAsset(c.getAssets(), "jura_semibold.ttf");
         setVisibility(GONE);
-        setBackgroundColor(0x99020B10);
+        setBackgroundColor(Tint.of(0x99020B10));
         setOnClickListener(v -> close());
         rows = new LinearLayout(c);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -75,10 +76,12 @@ class HoloPanel extends FrameLayout {
 
     HoloPanel begin(String title, Runnable onClosed) {
         this.onClosed = onClosed;
+        setBackgroundColor(Tint.of(0x99020B10));
+        sheet.setBackground(new Glass(dp));
         rows.removeAllViews();
         footer.removeAllViews();
         scroll.scrollTo(0, 0);
-        TextView t = textView(title, 21, 0xFFD8FFFA);
+        TextView t = textView(title, 21, Tint.of(0xFFD8FFFA));
         t.setPadding(px(14), px(2), px(14), px(12));
         t.setMaxLines(2);
         rows.addView(t);
@@ -86,18 +89,38 @@ class HoloPanel extends FrameLayout {
     }
 
     HoloPanel section(String title) {
-        TextView t = textView(title, 13, 0xFFFFB968);
+        TextView t = textView(title, 13, Tint.of(0xFFFFB968));
         t.setPadding(px(14), px(14), px(14), px(4));
         rows.addView(t);
         return this;
     }
 
+    /** Leaves the picture behind the sheet bright, for settings that change it. */
+    HoloPanel clear() {
+        setBackgroundColor(0);
+        return this;
+    }
+
+    /** Equally wide things to pick from, side by side. */
+    HoloPanel choices(View[] all, String[] names, IntConsumer pick) {
+        LinearLayout line = new LinearLayout(getContext());
+        line.setPadding(px(6), 0, px(6), px(4));
+        for (int i = 0; i < all.length; i++) {
+            int at = i;
+            all[i].setContentDescription(names[i]);
+            all[i].setOnClickListener(v -> pick.accept(at));
+            line.addView(all[i], new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        }
+        rows.addView(line);
+        return this;
+    }
+
     /** A button below the list that does not scroll away. */
     HoloPanel footer(String label, Runnable action) {
-        TextView t = textView(label, 17, 0xFFFFB968);
+        TextView t = textView(label, 17, Tint.of(0xFFFFB968));
         t.setGravity(Gravity.CENTER);
         t.setMinimumHeight(px(52));
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFB968), null, new ColorDrawable(0xFFFFFFFF)));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(Tint.of(0x40FFB968)), null, new ColorDrawable(0xFFFFFFFF)));
         t.setOnClickListener(v -> {
             close();
             action.run();
@@ -116,9 +139,9 @@ class HoloPanel extends FrameLayout {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setMinimumHeight(px(52));
         r.setPadding(px(14), px(6), px(14), px(6));
-        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFB968), null, new ColorDrawable(0xFFFFFFFF)));
-        r.addView(textView(label, 16, 0xFFD8FFFA), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        TextView v = value == null ? null : textView(value.get(), 15, 0xFFFFB968);
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(Tint.of(0x40FFB968)), null, new ColorDrawable(0xFFFFFFFF)));
+        r.addView(textView(label, 16, Tint.of(0xFFD8FFFA)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        TextView v = value == null ? null : textView(value.get(), 15, Tint.of(0xFFFFB968));
         if (v != null) r.addView(v);
         r.setOnClickListener(x -> {
             if (v == null) {
@@ -137,8 +160,8 @@ class HoloPanel extends FrameLayout {
     HoloPanel line(String label, String value) {
         LinearLayout r = new LinearLayout(getContext());
         r.setPadding(px(14), px(6), px(14), px(6));
-        r.addView(textView(label, 15, 0xFFD8FFFA), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        r.addView(textView(value, 15, 0xFFFFB968));
+        r.addView(textView(label, 15, Tint.of(0xFFD8FFFA)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        r.addView(textView(value, 15, Tint.of(0xFFFFB968)));
         rows.addView(r);
         return this;
     }
@@ -148,7 +171,7 @@ class HoloPanel extends FrameLayout {
         EditText e = new EditText(getContext());
         e.setText(value);
         e.setTextSize(18);
-        e.setTextColor(0xFFD8FFFA);
+        e.setTextColor(Tint.of(0xFFD8FFFA));
         e.setTypeface(strong);
         e.setSingleLine(true);
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
@@ -240,7 +263,7 @@ class HoloPanel extends FrameLayout {
             path.lineTo(l, u - s);
             path.lineTo(l, t + a);
             path.close();
-            fill = new LinearGradient(b.left, b.top, b.left, b.bottom, 0xF5114450, 0xF5062129, Shader.TileMode.CLAMP);
+            fill = new LinearGradient(b.left, b.top, b.left, b.bottom, Tint.of(0xF5114450), Tint.of(0xF5062129), Shader.TileMode.CLAMP);
         }
 
         @Override public void draw(Canvas c) {
