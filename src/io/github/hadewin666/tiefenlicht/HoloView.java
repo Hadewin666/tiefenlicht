@@ -65,7 +65,7 @@ class HoloView extends View {
 
     private final Host host;
     private final Prefs prefs;
-    private final City city = new City();
+    private City city;
     private final Sky sky = new Sky();
     private final Space space = new Space(), drum = new Space(), flat = new Space();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -141,13 +141,7 @@ class HoloView extends View {
     private final RectF[] chips = {new RectF(), new RectF(), new RectF()};
     private final RectF mini = new RectF();
     private static final RectF ICON = new RectF(-.74f, -.74f, .74f, .74f);
-    private final Shader glass = new LinearGradient(-1, -1, 1, 1,
-            new int[]{0xB82A8E9A, 0x66124C58, 0x99134650}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
-    private final Shader glassHot = new LinearGradient(-1, -1, 1, 1,
-            new int[]{0xCCB97A3C, 0x885A3A20, 0xAA7A4E28}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
-    private final Shader glow = new RadialGradient(0, 0, 1,
-            new int[]{0xFF6FE7E0, 0x553AA9A8, 0x00124C58}, new float[]{0, .4f, 1}, Shader.TileMode.CLAMP);
-    private Shader water, beam;
+    private Shader glass, glassHot, glow, water, beam;
     private final Integer[] order = new Integer[Apps.RING_MAX];
     private final float[] lamp = new float[36 * 4];
 
@@ -175,9 +169,26 @@ class HoloView extends View {
         plate.lineTo(-1, 1 - b);
         plate.lineTo(-1, -1 + a);
         plate.close();
+        restyle();
     }
 
+    /** Takes over colours and motif from the settings. */
+    void restyle() {
+        Tint.choose(prefs.colours);
+        if (city == null || city.motif != prefs.motif) city = new City(prefs.motif);
+        glass = new LinearGradient(-1, -1, 1, 1, Tint.all(Tint.SIGNS, 0xB82A8E9A, 0x66124C58, 0x99134650), new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
+        glassHot = new LinearGradient(-1, -1, 1, 1, new int[]{0xCCB97A3C, 0x885A3A20, 0xAA7A4E28}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
+        glow = new RadialGradient(0, 0, 1, Tint.all(Tint.SIGNS, 0xFF6FE7E0, 0x553AA9A8, 0x00124C58), new float[]{0, .4f, 1}, Shader.TileMode.CLAMP);
+        layoutScene();
+        poke();
+    }
+
+    /** A colour of the palette in the chosen accent. */
     static int alpha(int rgb, float a) {
+        return raw(Tint.of(0xFF000000 | rgb), a);
+    }
+
+    static int raw(int rgb, float a) {
         return Math.round(255 * Math.max(0, Math.min(1, a))) << 24 | rgb & 0xFFFFFF;
     }
 
@@ -336,8 +347,8 @@ class HoloView extends View {
         drumR = h * .62f;
         scroll = clampScroll(scroll == 0 ? scrollMin() : scroll);
         water = new RadialGradient(homeX, homeY, h * .62f,
-                new int[]{0xFF0D3F4B, 0xFF06212A, 0xFF020B10}, new float[]{0, .45f, 1}, Shader.TileMode.CLAMP);
-        beam = new LinearGradient(0, homeY, 0, keyY(), new int[]{0x003AA9A8, 0x4450C8C4}, null, Shader.TileMode.CLAMP);
+                Tint.all(Tint.BACK, 0xFF0D3F4B, 0xFF06212A, 0xFF020B10), new float[]{0, .45f, 1}, Shader.TileMode.CLAMP);
+        beam = new LinearGradient(0, homeY, 0, keyY(), Tint.all(Tint.FIGURE, 0x003AA9A8, 0x4450C8C4), null, Shader.TileMode.CLAMP);
         buildDeco();
         shortenLabels();
     }
@@ -524,7 +535,7 @@ class HoloView extends View {
     }
 
     private void drawWater(Canvas c) {
-        c.drawColor(0xFF020B10);
+        c.drawColor(Tint.of(Tint.BACK, 0xFF020B10));
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFFFFFFFF);
         paint.setShader(water);
@@ -532,7 +543,7 @@ class HoloView extends View {
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp);
-        paint.setColor(alpha(0x4FB4B8, .13f * (1 - .6f * open)));
+        paint.setColor(raw(Tint.of(Tint.BACK, 0xFF4FB4B8), .13f * (1 - .6f * open)));
         c.save();
         c.translate(-tiltX * 7 * dp, tiltY * 5 * dp);
         c.drawPath(deco, paint);
@@ -569,7 +580,9 @@ class HoloView extends View {
         glowAt(c, homeX, y, ringR * 1.5f, ringR * .75f, .30f * fade * grow);
 
         drawBand(c, false, fade);
+        Tint.use(Tint.FIGURE);
         drawBattery(c, fade * grow);
+        Tint.use(Tint.SIGNS);
 
         int n = Math.min(ring.size(), order.length);
         for (int i = 0; i < n; i++) order[i] = i;
@@ -590,16 +603,20 @@ class HoloView extends View {
         float charge = battery < 0 ? 1 : battery / 100f;
         Weather.Report sees = prefs.weather ? weather.report : null;
         if (sees != null) sky.draw(c, space, paint, false, sees.code, sees.daylight, size, air, fade * grow, dp);
-        city.draw(c, space, paint, size, yaw * .5f + ambient, grow, fade, charge, controls.level, dp);
+        Tint.use(Tint.FIGURE);
+        city.draw(c, space, paint, size, yaw * .5f + ambient, grow, fade, charge, controls.level, air, dp);
+        Tint.use(Tint.SIGNS);
         if (sees != null) sky.draw(c, space, paint, true, sees.code, sees.daylight, size, air, fade * grow, dp);
-        if (battery >= 0 && boot == 1) drawCharge(c, size, charge, fade);
         drawWeather(c, sees, size, fade * grow);
+        Tint.use(Tint.FIGURE);
+        if (battery >= 0 && boot == 1) drawCharge(c, size, charge, fade);
         if (boot < 1) scanRing(c, size, city.height() * grow, .9f * fade);
         else if (!calm && SystemClock.uptimeMillis() < awakeUntil) {
             float life = Math.min(1, (awakeUntil - SystemClock.uptimeMillis()) / (float) FADE_MS);
             float t = scan % 1;
             scanRing(c, size, t * city.height(), .55f * (float) Math.sin(Math.PI * t) * life * fade);
         }
+        Tint.use(Tint.SIGNS);
         drawBand(c, true, fade);
         if (ripple < 1) drawRipple(c, fade);
         for (; k < n; k++) {
@@ -749,7 +766,7 @@ class HoloView extends View {
     /** Marks the battery level on the spire. */
     private void drawCharge(Canvas c, float size, float charge, float fade) {
         int tint = battery <= 15 ? AMBER : ICE;
-        float at = charge * city.height() * size, r = size * .13f;
+        float at = charge * city.height() * size, r = size * city.radius(charge * city.height());
         circle(c, r, at, 0, 16, dp * 2, alpha(tint, fade));
         circle(c, r, at, 180, 16, dp * 1.4f, alpha(tint, fade * .5f));
         space.project(r, at, 0);
@@ -1002,7 +1019,7 @@ class HoloView extends View {
             work.lineTo(x, y + a + o);
             work.close();
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(l == 1 ? alpha(RUST, fade * .8f) : alpha(0x0C3640, fade * .96f));
+            paint.setColor(l == 1 ? alpha(RUST, fade * .8f) : raw(Tint.of(Tint.BACK, 0xFF0C3640), fade * .96f));
             c.drawPath(work, paint);
         }
         paint.setStyle(Paint.Style.STROKE);

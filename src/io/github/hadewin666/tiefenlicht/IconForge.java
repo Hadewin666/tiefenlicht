@@ -9,6 +9,8 @@ import android.os.Build;
 
 /** Turns app icons into light: the shape stays, the colours become a hologram. */
 final class IconForge {
+    private static final int TOP = 0xFFE8FFFB, BOTTOM = 0xFF54E2D8;
+
     private IconForge() {}
 
     static Bitmap forge(Drawable d, int px, boolean holo) {
@@ -67,12 +69,13 @@ final class IconForge {
             lo = Math.min(lo, l);
             hi = Math.max(hi, l);
         }
+        int top = Tint.sign(TOP), bottom = Tint.sign(BOTTOM);
         boolean flat = !shades || hi - lo < 0.18f;
         int w = b.getWidth();
         for (int i = 0; i < p.length; i++) {
             float a = (p[i] >>> 24) / 255f;
             float n = flat ? 1 : Math.max(0, Math.min(1, (lum(p[i]) - lo) / (hi - lo)));
-            p[i] = light(a * (0.28f + 0.72f * n), n, (i / w) / (float) w);
+            p[i] = light(top, bottom, a * (0.28f + 0.72f * n), n, (i / w) / (float) w);
         }
         b.setPixels(p, 0, w, 0, 0, w, w);
         return b;
@@ -97,23 +100,24 @@ final class IconForge {
             }
         }
         if (n == 0) return toLight(b, true);
+        int top = Tint.sign(TOP), bottom = Tint.sign(BOTTOM);
         float pr = r / (float) n, pg = g / (float) n, pb = bl / (float) n;
         for (int i = 0; i < p.length; i++) {
             float a = (p[i] >>> 24) / 255f;
             float d = (Math.abs(Color.red(p[i]) - pr) + Math.abs(Color.green(p[i]) - pg) + Math.abs(Color.blue(p[i]) - pb)) / 255f;
             float v = Math.max(0, Math.min(1, (d - 0.06f) * 1.6f));
-            p[i] = light(a * (0.14f + 0.86f * v), v, (i / w) / (float) w);
+            p[i] = light(top, bottom, a * (0.14f + 0.86f * v), v, (i / w) / (float) w);
         }
         b.setPixels(p, 0, w, 0, 0, w, w);
         return b;
     }
 
-    /** Ice white at the top, sea green towards the bottom. */
-    private static int light(float alpha, float bright, float y) {
+    /** Almost white at the top, the accent colour towards the bottom. */
+    private static int light(int hi, int lo, float alpha, float bright, float y) {
         float k = Math.min(1, 0.35f + 0.75f * y + 0.35f * (1 - bright));
-        int r = Math.round(232 + (84 - 232) * k);
-        int g = Math.round(255 + (226 - 255) * k);
-        int b = Math.round(251 + (216 - 251) * k);
+        int r = Math.round(Color.red(hi) + (Color.red(lo) - Color.red(hi)) * k);
+        int g = Math.round(Color.green(hi) + (Color.green(lo) - Color.green(hi)) * k);
+        int b = Math.round(Color.blue(hi) + (Color.blue(lo) - Color.blue(hi)) * k);
         return Math.round(255 * alpha) << 24 | r << 16 | g << 8 | b;
     }
 }

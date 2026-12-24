@@ -1,6 +1,6 @@
 # Tiefenlicht
 
-Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 130 KB.
+Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 140 KB.
 
 <img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230">
 
@@ -14,11 +14,11 @@ Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken
 | App halten und auf eine andere ziehen, oder im Menü „Neuer Ordner …“ | Ordner anlegen |
 | Taste unten halten | Taste mit einer App oder Funktion belegen |
 | App halten und zwischen zwei andere ziehen | Verschieben |
-| Stadt antippen | Türme für Lautstärken und Helligkeit, dazu WLAN, Taschenlampe, Bluetooth |
+| Stadt oder anderes Motiv antippen | Türme für Lautstärken und Helligkeit, dazu WLAN, Taschenlampe, Bluetooth |
 | Temperatur über der Stadt antippen | Wettervorhersage |
 | Hochwischen | Alle Apps und Suche |
 | Bei der Uhr nach unten ziehen | Benachrichtigungen |
-| Freie Fläche halten | Einstellungen |
+| Freie Fläche halten | Einstellungen, dort auch Farbe und Motiv der Mitte |
 
 Der Turm in der Mitte der Stadt leuchtet bis zum Akkustand. Unter der Uhr stehen der nächste Termin und der nächste Wecker.
 

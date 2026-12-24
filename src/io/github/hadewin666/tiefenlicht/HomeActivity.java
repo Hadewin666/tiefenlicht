@@ -62,6 +62,8 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     private Prefs prefs;
     private SensorManager sensors;
     private Sensor accelerometer;
+    /** The part whose colour is being chosen, or Tint.PARTS for all of them. */
+    private int painting = Tint.BACK;
     private boolean resumed, sensing, listening;
     private float baseX, baseY, smoothX, smoothY;
     private int sensorEvents;
@@ -138,6 +140,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         holo = new HoloView(this, prefs, controls, strip, weather, keys, this);
         root.addView(holo);
         search = buildSearch();
+        colourSearch();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
         root.addView(search, lp);
         panel = new HoloPanel(this);
@@ -158,18 +161,21 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private void colourSearch() {
+        search.setHintTextColor(Tint.of(0xFF8CCBC9));
+        search.setTextColor(Tint.of(0xFFD8FFFA));
+        search.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
+        search.setPadding(dp(24), 0, dp(24), 0);
+    }
+
     private EditText buildSearch() {
         EditText e = new EditText(this);
         e.setHint("App suchen");
-        e.setHintTextColor(0xFF8CCBC9);
-        e.setTextColor(0xFFD8FFFA);
         e.setTextSize(17);
         e.setTypeface(Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        e.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
-        e.setPadding(dp(24), 0, dp(24), 0);
         e.setVisibility(View.GONE);
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -468,6 +474,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         String[] motion = {"Voll", "Sparsam", "Aus"};
         panel.begin("Anpassen", holo::release);
         if (!isDefaultHome()) panel.row("Als Startbildschirm festlegen", this::askForHome);
+        panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
         panel.row("Symbole", () -> prefs.holoIcons ? "Hologramm" : "Original", () -> {
             prefs.holoIcons = !prefs.holoIcons;
             prefs.save();
@@ -508,6 +515,57 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         });
         panel.row("Android-Einstellungen", () -> open(new Intent(Settings.ACTION_SETTINGS)));
         panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    /** Colour and figure. The sheet is low, so the choice shows at once behind it. */
+    private void appearance(boolean animate) {
+        View[] parts = new View[Tint.PARTS + 1], figures = new View[City.NAMES.length];
+        String[] partNames = new String[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            partNames[i] = i == Tint.PARTS ? "Alles" : Tint.PART_NAMES[i];
+            parts[i] = new Choice(this, Choice.PART, i, partNames[i], i == painting);
+        }
+        int now = painting < Tint.PARTS ? prefs.colours[painting] : sameColour();
+        List<View> colours = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < Tint.NAMES.length; i++) {
+            if (!Tint.offered(painting < Tint.PARTS ? painting : Tint.SIGNS, i)) continue;
+            colours.add(new Choice(this, Choice.COLOUR, i, Tint.NAMES[i], i == now));
+            names.add(Tint.NAMES[i]);
+        }
+        for (int i = 0; i < figures.length; i++) figures[i] = new Choice(this, Choice.FIGURE, i, City.NAMES[i], i == prefs.motif);
+        panel.begin("Farbe" + (now < 0 ? "" : " · " + Tint.NAMES[now]), holo::release).clear();
+        panel.choices(parts, partNames, i -> {
+            painting = i;
+            appearance(false);
+        });
+        panel.choices(colours.toArray(new View[0]), names.toArray(new String[0]), i -> {
+            int signs = prefs.colours[Tint.SIGNS];
+            if (painting < Tint.PARTS) prefs.colours[painting] = i;
+            else Arrays.fill(prefs.colours, i);
+            restyle();
+            if (prefs.holoIcons && signs != prefs.colours[Tint.SIGNS]) apps.reload();
+        });
+        panel.section("Motiv in der Mitte");
+        panel.choices(figures, City.NAMES, i -> {
+            if (i == prefs.motif) return;
+            prefs.motif = i;
+            restyle();
+        });
+        panel.open(animate);
+    }
+
+    /** The colour that all parts share, or -1. */
+    private int sameColour() {
+        for (int c : prefs.colours) if (c != prefs.colours[0]) return -1;
+        return prefs.colours[0];
+    }
+
+    private void restyle() {
+        prefs.save();
+        holo.restyle();
+        colourSearch();
+        appearance(false);
     }
 
     private boolean isDefaultHome() {
