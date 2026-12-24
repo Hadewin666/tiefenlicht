@@ -121,6 +121,8 @@ public class LauncherTest {
         throw new AssertionError(label + " not visible");
     }
     final float W = 1008, H = 2184;
+    /** Middle of the outermost key. */
+    static final float KEY5 = 504 + 2 * (1008 - 42) / 5f;
 
     @Test public void home() throws Exception { save("home.png"); }
 
@@ -289,7 +291,7 @@ public class LauncherTest {
     }
 
     @Test public void settingsOpenAndRingEdits() throws Exception {
-        tap(W / 2 + W * .31f, H - 63 - 58 * 2.625f); frame(500);
+        tap(KEY5, H - 63 - 58 * 2.625f); frame(500);
         assertTrue(act.panel.isOpen());
         save("settings.png");
         act.panel.close();
@@ -297,6 +299,41 @@ public class LauncherTest {
         act.ringChanged(); frame(400); save("empty.png");
         for (int i = 0; i < 10; i++) act.apps.ring.add(new Slot(act.apps.all.get(i)));
         act.ringChanged(); frame(400); save("ten.png");
+    }
+
+    @Test public void keysCanBeChanged() throws Exception {
+        float y = H - 63 - 58 * 2.625f, key2 = 504 - (1008 - 42) / 5f;
+        down(key2, y); frame(500); up(key2, y); frame(300);
+        assertTrue(act.panel.isOpen());
+        save("key-menu.png");
+        act.panel.close();
+        AppItem app = act.apps.all.get(5);
+        act.keys.set(1, app); act.keys.set(3, Keys.SHADE); new Prefs(act).saveKeys(act.keys.save());
+        frame(100); save("keys.png");
+        tap(key2, y); frame(50);
+        assertSame(app, launched);
+        act.apps.reload(); settleIcons();
+        assertEquals("survives a reload", app.key, act.keys.app(1).key);
+        // An app that is gone leaves a key to fill again.
+        act.keys.load(Arrays.asList(Keys.SEARCH, "gone/Main#0", Keys.APPS), act.apps.all);
+        launched = null; tap(key2, y); frame(300);
+        assertNull(launched);
+        assertTrue(act.panel.isOpen());
+    }
+
+    @Test public void folderFromMenu() throws Exception {
+        Slot s = act.apps.ring.get(0);
+        act.pickApps(s); frame(400); save("pick.png");
+        List<AppItem> three = Arrays.asList(s.apps.get(0), act.apps.ring.get(1).apps.get(0), act.apps.all.get(20));
+        act.panel.close();
+        act.apps.fillFolder(s, three); act.ringChanged(); frame(300);
+        assertEquals(7, act.apps.ring.size());
+        assertTrue(s.isFolder());
+        float[] p = at("Ordner"); tap(p[0], p[1]); frame(700); save("folder.png");
+        act.apps.fillFolder(s, Collections.singletonList(three.get(0))); act.ringChanged(); frame(600);
+        assertFalse(s.isFolder());
+        act.apps.fillFolder(s, Collections.emptyList()); act.ringChanged(); frame(100);
+        assertEquals(6, act.apps.ring.size());
     }
 
     @Test public void originalIcons() throws Exception {

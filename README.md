@@ -1,6 +1,6 @@
 # Tiefenlicht
 
-Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 115 KB.
+Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 120 KB.
 
 <img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230">
 
@@ -11,7 +11,8 @@ Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken
 | Seitlich wischen | Ring drehen |
 | App antippen | App öffnen |
 | App halten | Menü |
-| App halten und auf eine andere ziehen | Ordner anlegen |
+| App halten und auf eine andere ziehen, oder im Menü „Neuer Ordner …“ | Ordner anlegen |
+| Taste unten halten | Taste mit einer App oder Funktion belegen |
 | App halten und zwischen zwei andere ziehen | Verschieben |
 | Stadt antippen | Türme für Lautstärken und Helligkeit, dazu WLAN, Taschenlampe, Bluetooth |
 | Hochwischen | Alle Apps und Suche |

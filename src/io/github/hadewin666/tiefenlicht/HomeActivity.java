@@ -30,6 +30,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.AlarmClock;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -43,6 +44,8 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -53,6 +56,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     EditText search;
     Controls controls;
     Strip strip;
+    final Keys keys = new Keys();
     private static final int CALENDAR = 7;
     private Prefs prefs;
     private SensorManager sensors;
@@ -128,7 +132,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         };
         controls = new Controls(this, redraw);
         strip = new Strip(this, redraw);
-        holo = new HoloView(this, prefs, controls, strip, this);
+        holo = new HoloView(this, prefs, controls, strip, keys, this);
         root.addView(holo);
         search = buildSearch();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
@@ -276,6 +280,15 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     // ---- Apps ---------------------------------------------------------------------------
 
     @Override public void onAppsChanged() {
+        List<String> saved = prefs.keys();
+        if (saved == null && !apps.all.isEmpty()) {
+            AppItem phone = apps.handler(new Intent(Intent.ACTION_DIAL), apps.all);
+            AppItem camera = apps.handler(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), apps.all);
+            saved = Arrays.asList(Keys.SEARCH, phone != null ? phone.key : Keys.DECK, Keys.APPS,
+                    camera != null ? camera.key : Keys.TORCH, Keys.SETTINGS);
+            prefs.saveKeys(saved);
+        }
+        if (saved != null) keys.load(saved, apps.all);
         holo.setRing(apps.ring);
         showArchive();
     }
@@ -326,6 +339,9 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         } else {
             panel.row("Ring ist voll (" + Apps.RING_MAX + " Plätze)", () -> {});
         }
+        if (place == null ? apps.ring.size() < Apps.RING_MAX : !place.isFolder()) {
+            panel.row("Neuer Ordner …", () -> pickApps(place != null ? place : new Slot(app)));
+        }
         if (place == null || !place.isFolder()) {
             for (Slot f : apps.ring) {
                 if (!f.isFolder() || f.apps.size() >= Slot.FOLDER_MAX) continue;
@@ -346,6 +362,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     private void folderMenu(Slot f) {
         panel.begin(f.name, holo::release);
+        panel.row("Apps auswählen", () -> pickApps(f));
         panel.row("Umbenennen", () -> rename(f));
         if (apps.ring.size() - 1 + f.apps.size() <= Apps.RING_MAX) {
             panel.row("Ordner auflösen", () -> {
@@ -361,6 +378,50 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             ringChanged();
         });
         panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    /** Tick the apps of a folder. */
+    @Override public void pickApps(Slot folder) {
+        List<AppItem> chosen = new ArrayList<>(folder.apps);
+        List<AppItem> offered = new ArrayList<>(chosen);
+        for (AppItem a : apps.all) if (!chosen.contains(a)) offered.add(a);
+        panel.begin(folder.isFolder() ? folder.name : "Apps für den Ordner", holo::release);
+        for (AppItem a : offered) {
+            panel.row(a.label, () -> chosen.contains(a) ? "✓" : "", () -> {
+                if (chosen.remove(a)) return;
+                if (chosen.size() < Slot.FOLDER_MAX) chosen.add(a);
+                else Toast.makeText(this, "Mehr als " + Slot.FOLDER_MAX + " Apps passen nicht hinein", Toast.LENGTH_SHORT).show();
+            });
+        }
+        panel.footer("Fertig", () -> {
+            apps.fillFolder(folder, chosen);
+            ringChanged();
+        });
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    @Override public void keyMenu(int key) {
+        panel.begin("Taste " + (key + 1) + " belegen", holo::release);
+        for (String f : Keys.FUNCTIONS) {
+            if (f.equals(Keys.TORCH) && !controls.hasTorch) continue;
+            panel.row(Keys.name(f), () -> {
+                keys.set(key, f);
+                keysChanged();
+            });
+        }
+        panel.section("Apps");
+        for (AppItem a : apps.all) {
+            panel.row(a.label, () -> {
+                keys.set(key, a);
+                keysChanged();
+            });
+        }
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    private void keysChanged() {
+        prefs.saveKeys(keys.save());
+        holo.invalidate();
     }
 
     @Override public void rename(Slot f) {

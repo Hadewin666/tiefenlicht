@@ -178,17 +178,9 @@ class Apps {
                 new Intent(Settings.ACTION_SETTINGS),
         };
         List<String> keys = new ArrayList<>();
-        PackageManager pm = context.getPackageManager();
         for (Intent i : wanted) {
-            ResolveInfo r = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
-            if (r == null) r = pm.resolveActivity(i, 0);
-            if (r == null || r.activityInfo == null) continue;
-            for (AppItem a : list) {
-                if (a.component.getPackageName().equals(r.activityInfo.packageName) && !keys.contains(a.key)) {
-                    keys.add(a.key);
-                    break;
-                }
-            }
+            AppItem a = handler(i, list);
+            if (a != null && !keys.contains(a.key)) keys.add(a.key);
             if (keys.size() == RING_DEFAULT) return keys;
         }
         for (AppItem a : list) {
@@ -198,8 +190,33 @@ class Apps {
         return keys;
     }
 
+    /** The app that answers the intent, or null. */
+    AppItem handler(Intent i, List<AppItem> list) {
+        PackageManager pm = context.getPackageManager();
+        ResolveInfo r = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+        if (r == null) r = pm.resolveActivity(i, 0);
+        if (r == null || r.activityInfo == null) return null;
+        for (AppItem a : list) if (a.component.getPackageName().equals(r.activityInfo.packageName)) return a;
+        return null;
+    }
+
     private static Intent category(String c) {
         return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, c);
+    }
+
+    /** Makes the slot a folder with exactly these apps and takes them away from everywhere else on the ring. */
+    void fillFolder(Slot folder, List<AppItem> chosen) {
+        for (Slot s : new ArrayList<>(ring)) {
+            if (s == folder) continue;
+            for (AppItem a : chosen) if (s.apps.contains(a)) s.remove(a);
+            if (s.apps.isEmpty()) ring.remove(s);
+        }
+        folder.apps.clear();
+        folder.apps.addAll(chosen);
+        if (chosen.size() < 2) folder.name = null;
+        else if (folder.name == null) folder.name = folderName(chosen);
+        if (chosen.isEmpty()) ring.remove(folder);
+        else if (!ring.contains(folder)) ring.add(folder);
     }
 
     void saveRing() {

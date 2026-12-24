@@ -52,6 +52,8 @@ class HoloView extends View {
         void archive(float progress);
         void focusSearch();
         void ringChanged();
+        void keyMenu(int key);
+        void pickApps(Slot folder);
         void awake(boolean awake);
     }
 
@@ -74,6 +76,7 @@ class HoloView extends View {
 
     private final Controls controls;
     private final Strip strip;
+    private final Keys keys;
     private List<Slot> ring = Collections.emptyList();
     private List<AppItem> archive = Collections.emptyList();
     private boolean filtered;
@@ -113,7 +116,7 @@ class HoloView extends View {
     private int sliding = -1;
     private float slideFrom;
     private int pressedKey = -1;
-    private final float[] keyPress = new float[3];
+    private final float[] keyPress = new float[Keys.COUNT];
     private VelocityTracker velocity;
     private int railLetter = -1;
     private final List<String> letters = new ArrayList<>();
@@ -143,10 +146,11 @@ class HoloView extends View {
     private final Integer[] order = new Integer[Apps.RING_MAX];
     private final float[] lamp = new float[36 * 4];
 
-    HoloView(Context c, Prefs prefs, Controls controls, Strip strip, Host host) {
+    HoloView(Context c, Prefs prefs, Controls controls, Strip strip, Keys keys, Host host) {
         super(c);
         this.controls = controls;
         this.strip = strip;
+        this.keys = keys;
         this.prefs = prefs;
         this.host = host;
         dp = getResources().getDisplayMetrics().density;
@@ -453,7 +457,7 @@ class HoloView extends View {
             tiltY = ease(tiltY, tiltToY, dt, 9);
             moving = true;
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < keyPress.length; i++) {
             float to = pressedKey == i ? 1 : 0;
             if (keyPress[i] != to) {
                 keyPress[i] = ease(keyPress[i], to, dt, 18);
@@ -1118,13 +1122,14 @@ class HoloView extends View {
             if (folderTarget == 1) remember(app);
             if (app.shortLabel != null) label(c, app.shortLabel, x, y + s + 20 * dp, 12 * dp, alpha(ICE, soft));
         }
-        float ty = top - half - 58 * dp;
+        float ty = top - half - 64 * dp;
         text.setTypeface(strong);
         text.setTextSize(22 * dp);
         String name = folder.isFolder() ? TextUtils.ellipsize(folder.name, text, w * .8f, TextUtils.TruncateAt.END).toString() : "";
-        titleRect.set(homeX - w * .4f, ty - 28 * dp, homeX + w * .4f, ty + 28 * dp);
+        titleRect.set(homeX - w * .4f, ty - 28 * dp, homeX + w * .4f, ty + 40 * dp);
         label(c, name, homeX, ty, 22 * dp, alpha(ICE, soft));
-        label(c, "Umbenennen", homeX, ty + 20 * dp, 12 * dp, alpha(AMBER, soft * .9f));
+        label(c, "Umbenennen", homeX - 64 * dp, ty + 26 * dp, 13 * dp, alpha(AMBER, soft * .9f));
+        label(c, "Apps auswählen", homeX + 64 * dp, ty + 26 * dp, 13 * dp, alpha(AMBER, soft * .9f));
     }
 
     private void drawFrontLabel(Canvas c, float fade, float y) {
@@ -1143,86 +1148,128 @@ class HoloView extends View {
         label(c, s, homeX, at, 19 * dp, alpha(ICE, fade * (1 - 1.9f * off)));
     }
 
-    private void drawKeys(Canvas c, float fade) {
-        float y = keyY();
-        for (int i = 0; i < 3; i++) {
-            float hw = (i == 1 ? 40 : 28) * dp, hh = (i == 1 ? 25 : 21) * dp;
-            float x = keyX(i);
+    private static final String[] TOOLS = {Keys.WIFI, Keys.TORCH, Keys.BLUETOOTH};
+
+    private int keyCount() {
+        return deck > .5f ? TOOLS.length : Keys.COUNT;
+    }
+
+    private void drawKeys(Canvas c, float all) {
+        float y = keyY(), fade = all * Math.abs(deck * 2 - 1);
+        boolean tools = deck > .5f;
+        int n = keyCount();
+        text.setTypeface(strong);
+        for (int i = 0; i < n; i++) {
+            boolean middle = i == n / 2;
+            float hw = (middle ? 34 : tools ? 28 : 25) * dp, hh = (middle ? 25 : 21) * dp, x = keyX(i);
             flat.look(x, y, 420 * dp, 0, 0);
             plateAt(c, flat, tiltX * dp, -keyPress[i] * 2 * dp, -keyPress[i] * 10 * dp, 0, 1, tiltX * .1f, -.42f, hw, hh, 9 * dp, null, fade, keyPress[i], true);
             float cx = rect.centerX(), cy = rect.centerY();
-            boolean tools = deck > .5f;
-            float full = fade;
-            fade *= Math.abs(deck * 2 - 1);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(alpha(tools && i == 1 && controls.torch ? AMBER : ICE, fade));
-            paint.setStrokeWidth(1.8f * dp);
-            if (tools) {
-                drawTool(c, i, cx, cy);
-            } else if (i == 0) {
-                paint.setStyle(Paint.Style.STROKE);
+            AppItem app = tools ? null : keys.app(i);
+            String function = tools ? TOOLS[i] : keys.function(i);
+            if (app == null) {
+                drawGlyph(c, function, cx, cy, fade);
+            } else if (app.icon != null) {
+                float half = (middle ? 19 : 16) * dp;
+                mini.set(cx - half, cy - half, cx + half, cy + half);
+                bitmapPaint.setAlpha(Math.round(255 * fade));
+                c.drawBitmap(app.icon, null, mini, bitmapPaint);
+            }
+            text.setTextSize(11 * dp);
+            String s = tools ? Keys.name(function) : keys.label(i);
+            label(c, TextUtils.ellipsize(s, text, keyStep() - 4 * dp, TextUtils.TruncateAt.END).toString(), x, y + 42 * dp, 11 * dp, alpha(0xA6DEDA, fade));
+        }
+    }
+
+    private void drawGlyph(Canvas c, String function, float cx, float cy, float fade) {
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(alpha(function.equals(Keys.TORCH) && controls.torch ? AMBER : ICE, fade));
+        paint.setStrokeWidth(1.8f * dp);
+        paint.setStyle(Paint.Style.STROKE);
+        work.rewind();
+        switch (function) {
+            case Keys.SEARCH:
                 c.drawCircle(cx - 1.5f * dp, cy - 1.5f * dp, 6 * dp, paint);
                 c.drawLine(cx + 3 * dp, cy + 3 * dp, cx + 8 * dp, cy + 8 * dp, paint);
-            } else if (i == 1) {
+                break;
+            case Keys.APPS:
                 paint.setStyle(Paint.Style.FILL);
                 for (int k = 0; k < 9; k++) c.drawCircle(cx + (k % 3 - 1) * 8 * dp, cy + (k / 3 - 1) * 8 * dp, 2.1f * dp, paint);
-            } else {
-                paint.setStyle(Paint.Style.STROKE);
+                break;
+            case Keys.SETTINGS:
                 for (int k = 0; k < 3; k++) {
                     float ly = cy + (k - 1) * 6.5f * dp, kx = cx + (k == 1 ? 3.5f : -3.5f) * dp;
                     c.drawLine(cx - 9 * dp, ly, cx + 9 * dp, ly, paint);
                     c.drawLine(kx, ly - 2.4f * dp, kx, ly + 2.4f * dp, paint);
                 }
-            }
-            paint.setStrokeCap(Paint.Cap.BUTT);
-            label(c, KEYS[tools ? 1 : 0][i], x, y + 42 * dp, 11.5f * dp, alpha(0xA6DEDA, fade));
-            fade = full;
+                break;
+            case Keys.DECK:
+                for (int k = 0; k < 3; k++) {
+                    float lx = cx + (k - 1) * 7 * dp, up = (k == 1 ? 10 : k == 0 ? 2 : 5) * dp;
+                    c.drawLine(lx, cy + 9 * dp, lx, cy - up, paint);
+                }
+                break;
+            case Keys.WIFI:
+                for (int k = 2; k <= 3; k++) {
+                    float r = k * 5.5f * dp;
+                    mini.set(cx - r, cy + 7 * dp - r, cx + r, cy + 7 * dp + r);
+                    c.drawArc(mini, 225, 90, false, paint);
+                }
+                c.drawCircle(cx, cy + 6 * dp, 1.2f * dp, paint);
+                break;
+            case Keys.TORCH:
+                work.moveTo(cx - 7 * dp, cy - 10 * dp);
+                work.lineTo(cx + 7 * dp, cy - 10 * dp);
+                work.lineTo(cx + 7 * dp, cy - 6 * dp);
+                work.lineTo(cx + 3.5f * dp, cy - 1 * dp);
+                work.lineTo(cx + 3.5f * dp, cy + 11 * dp);
+                work.lineTo(cx - 3.5f * dp, cy + 11 * dp);
+                work.lineTo(cx - 3.5f * dp, cy - 1 * dp);
+                work.lineTo(cx - 7 * dp, cy - 6 * dp);
+                work.close();
+                c.drawPath(work, paint);
+                c.drawLine(cx, cy + 2 * dp, cx, cy + 5 * dp, paint);
+                break;
+            case Keys.BLUETOOTH:
+                work.moveTo(cx - 5 * dp, cy - 5 * dp);
+                work.lineTo(cx + 5 * dp, cy + 5 * dp);
+                work.lineTo(cx, cy + 10 * dp);
+                work.lineTo(cx, cy - 10 * dp);
+                work.lineTo(cx + 5 * dp, cy - 5 * dp);
+                work.lineTo(cx - 5 * dp, cy + 5 * dp);
+                c.drawPath(work, paint);
+                break;
+            case Keys.SHADE:
+                c.drawLine(cx - 9 * dp, cy - 8 * dp, cx + 9 * dp, cy - 8 * dp, paint);
+                work.moveTo(cx - 6 * dp, cy);
+                work.lineTo(cx, cy + 6 * dp);
+                work.lineTo(cx + 6 * dp, cy);
+                c.drawPath(work, paint);
+                break;
+            default:
+                c.drawLine(cx - 6 * dp, cy, cx + 6 * dp, cy, paint);
+                c.drawLine(cx, cy - 6 * dp, cx, cy + 6 * dp, paint);
         }
+        paint.setStrokeCap(Paint.Cap.BUTT);
     }
 
-    private static final String[][] KEYS = {{"Suchen", "Alle Apps", "Anpassen"}, {"WLAN", "Taschenlampe", "Bluetooth"}};
-
-    private void drawTool(Canvas c, int i, float cx, float cy) {
-        paint.setStyle(Paint.Style.STROKE);
-        work.rewind();
-        if (i == 0) {
-            for (int k = 1; k <= 3; k++) {
-                float r = k * 5.5f * dp;
-                rect.set(cx - r, cy + 7 * dp - r, cx + r, cy + 7 * dp + r);
-                if (k == 1) c.drawCircle(cx, cy + 6 * dp, 1.2f * dp, paint);
-                else c.drawArc(rect, 225, 90, false, paint);
-            }
-        } else if (i == 1) {
-            work.moveTo(cx - 7 * dp, cy - 10 * dp);
-            work.lineTo(cx + 7 * dp, cy - 10 * dp);
-            work.lineTo(cx + 7 * dp, cy - 6 * dp);
-            work.lineTo(cx + 3.5f * dp, cy - 1 * dp);
-            work.lineTo(cx + 3.5f * dp, cy + 11 * dp);
-            work.lineTo(cx - 3.5f * dp, cy + 11 * dp);
-            work.lineTo(cx - 3.5f * dp, cy - 1 * dp);
-            work.lineTo(cx - 7 * dp, cy - 6 * dp);
-            work.close();
-            c.drawPath(work, paint);
-            c.drawLine(cx, cy + 2 * dp, cx, cy + 5 * dp, paint);
-        } else {
-            work.moveTo(cx - 5 * dp, cy - 5 * dp);
-            work.lineTo(cx + 5 * dp, cy + 5 * dp);
-            work.lineTo(cx, cy + 10 * dp);
-            work.lineTo(cx, cy - 10 * dp);
-            work.lineTo(cx + 5 * dp, cy - 5 * dp);
-            work.lineTo(cx - 5 * dp, cy + 5 * dp);
-            c.drawPath(work, paint);
-        }
+    private float keyStep() {
+        return deck > .5f ? Math.min(w * .31f, 130 * dp) : Math.min((w - 16 * dp) / Keys.COUNT, 96 * dp);
     }
 
     private float keyX(int i) {
-        return homeX + (i - 1) * Math.min(w * .31f, 130 * dp);
+        return homeX + (i - keyCount() / 2) * keyStep();
     }
 
     private int keyAt(float x, float y) {
         if (Math.abs(y - keyY() - 6 * dp) > 42 * dp) return -1;
-        for (int i = 0; i < 3; i++) if (Math.abs(x - keyX(i)) < (i == 1 ? 50 : 44) * dp) return i;
+        for (int i = 0; i < keyCount(); i++) if (Math.abs(x - keyX(i)) < Math.min(keyStep() / 2, 50 * dp)) return i;
         return -1;
+    }
+
+    private Rect keyBounds(int i) {
+        int x = Math.round(keyX(i)), y = Math.round(keyY()), r = Math.round(25 * dp);
+        return new Rect(x - r, y - r, x + r, y + r);
     }
 
     private void drawArchive(Canvas c) {
@@ -1419,6 +1466,8 @@ class HoloView extends View {
         haptic(HapticFeedbackConstants.LONG_PRESS);
         if (folderTarget == 1) {
             if (pressed != null) host.menu(pressed, folder);
+        } else if (pressedKey >= 0) {
+            host.keyMenu(pressedKey);
         } else if (pressed != null) {
             host.menu(pressed, pressed instanceof Slot ? (Slot) pressed : null);
         } else if (openTarget == 0) {
@@ -1577,21 +1626,37 @@ class HoloView extends View {
         }
     }
 
+    private void run(String function) {
+        switch (function) {
+            case Keys.SEARCH:
+                openArchive(true);
+                host.focusSearch();
+                break;
+            case Keys.APPS: openArchive(true); break;
+            case Keys.SETTINGS: host.settings(); break;
+            case Keys.DECK: openDeck(true); break;
+            case Keys.TORCH: controls.toggleTorch(); break;
+            case Keys.WIFI: host.wifi(); break;
+            case Keys.BLUETOOTH: host.bluetooth(); break;
+            case Keys.SHADE: host.notifications(); break;
+        }
+    }
+
     private void tap(float x, float y) {
         if (folderTarget == 1) {
             if (pressed != null) host.launch((AppItem) pressed, boundsOf(pressed));
+            else if (titleRect.contains(x, y) && x > homeX) host.pickApps(folder);
             else if (titleRect.contains(x, y)) host.rename(folder);
             else openFolder(null);
         } else if (deckTarget == 1) {
-            if (pressedKey == 0) host.wifi();
-            else if (pressedKey == 1) controls.toggleTorch();
-            else if (pressedKey == 2) host.bluetooth();
+            if (pressedKey >= 0) run(TOOLS[pressedKey]);
             else if (sliding < 0) openDeck(false);
             else if (!controls.allowed(sliding)) host.allowBrightness();
         } else if (pressedKey >= 0) {
-            if (pressedKey == 2) host.settings();
-            else openArchive(true);
-            if (pressedKey == 0) host.focusSearch();
+            AppItem app = keys.app(pressedKey);
+            if (app != null) host.launch(app, keyBounds(pressedKey));
+            else if (keys.function(pressedKey).equals(Keys.NOTHING)) host.keyMenu(pressedKey);
+            else run(keys.function(pressedKey));
         } else if (pressed != null) {
             int i = open < .5f ? ring.indexOf(pressed) : -1;
             if (i >= 0) settle(yaw - wrap(i * step() + yaw)); // Bring it to the front for next time.

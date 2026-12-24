@@ -36,6 +36,16 @@ class Prefs {
         return s.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(s.split("\n")));
     }
 
+    /** Saved keys, see Keys, or null before the first start with keys. */
+    List<String> keys() {
+        String s = sp.getString("keys", null);
+        return s == null ? null : Arrays.asList(s.split("\n"));
+    }
+
+    void saveKeys(List<String> keys) {
+        sp.edit().putString("keys", TextUtils.join("\n", keys)).apply();
+    }
+
     void saveRing(List<String> keys) {
         sp.edit().putString("ring", TextUtils.join("\n", keys)).apply();
     }

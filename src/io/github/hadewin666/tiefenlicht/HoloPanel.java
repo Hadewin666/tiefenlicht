@@ -34,7 +34,9 @@ class HoloPanel extends FrameLayout {
     private final float dp = getResources().getDisplayMetrics().density;
     private final Typeface strong;
     private final LinearLayout rows;
-    private final ScrollView sheet;
+    private final LinearLayout sheet;
+    private final ScrollView scroll;
+    private final FrameLayout footer;
     private Runnable onClosed;
 
     HoloPanel(Context c) {
@@ -45,11 +47,18 @@ class HoloPanel extends FrameLayout {
         setOnClickListener(v -> close());
         rows = new LinearLayout(c);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(px(10), px(18), px(10), px(14));
-        sheet = new ScrollView(c);
+        rows.setPadding(px(10), px(18), px(10), px(8));
+        scroll = new ScrollView(c);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(rows);
+        footer = new FrameLayout(c);
+        footer.setPadding(px(10), 0, px(10), px(6));
+        sheet = new LinearLayout(c);
+        sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setBackground(new Glass(dp));
-        sheet.setVerticalScrollBarEnabled(false);
-        sheet.addView(rows);
+        // The weight lets a long list shrink so that the footer stays visible.
+        sheet.addView(scroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1));
+        sheet.addView(footer);
         sheet.setClickable(true);
         LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.setMargins(px(18), px(48), px(18), px(18));
@@ -67,11 +76,33 @@ class HoloPanel extends FrameLayout {
     HoloPanel begin(String title, Runnable onClosed) {
         this.onClosed = onClosed;
         rows.removeAllViews();
-        sheet.scrollTo(0, 0);
+        footer.removeAllViews();
+        scroll.scrollTo(0, 0);
         TextView t = textView(title, 21, 0xFFD8FFFA);
         t.setPadding(px(14), px(2), px(14), px(12));
         t.setMaxLines(2);
         rows.addView(t);
+        return this;
+    }
+
+    HoloPanel section(String title) {
+        TextView t = textView(title, 13, 0xFFFFB968);
+        t.setPadding(px(14), px(14), px(14), px(4));
+        rows.addView(t);
+        return this;
+    }
+
+    /** A button below the list that does not scroll away. */
+    HoloPanel footer(String label, Runnable action) {
+        TextView t = textView(label, 17, 0xFFFFB968);
+        t.setGravity(Gravity.CENTER);
+        t.setMinimumHeight(px(52));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFB968), null, new ColorDrawable(0xFFFFFFFF)));
+        t.setOnClickListener(v -> {
+            close();
+            action.run();
+        });
+        footer.addView(t);
         return this;
     }
 
