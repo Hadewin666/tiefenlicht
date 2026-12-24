@@ -44,7 +44,7 @@ class HoloPanel extends FrameLayout {
         super(c);
         strong = Typeface.createFromAsset(c.getAssets(), "jura_semibold.ttf");
         setVisibility(GONE);
-        setBackgroundColor(Tint.of(0x99020B10));
+        setBackgroundColor(Tint.of(Tint.BACK, 0x99020B10));
         setOnClickListener(v -> close());
         rows = new LinearLayout(c);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -76,7 +76,7 @@ class HoloPanel extends FrameLayout {
 
     HoloPanel begin(String title, Runnable onClosed) {
         this.onClosed = onClosed;
-        setBackgroundColor(Tint.of(0x99020B10));
+        setBackgroundColor(Tint.of(Tint.BACK, 0x99020B10));
         sheet.setBackground(new Glass(dp));
         rows.removeAllViews();
         footer.removeAllViews();
@@ -101,7 +101,7 @@ class HoloPanel extends FrameLayout {
         return this;
     }
 
-    /** Equally wide things to pick from, side by side. */
+    /** Things to pick from, side by side. */
     HoloPanel choices(View[] all, String[] names, IntConsumer pick) {
         LinearLayout line = new LinearLayout(getContext());
         line.setPadding(px(6), 0, px(6), px(4));
@@ -109,7 +109,7 @@ class HoloPanel extends FrameLayout {
             int at = i;
             all[i].setContentDescription(names[i]);
             all[i].setOnClickListener(v -> pick.accept(at));
-            line.addView(all[i], new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            line.addView(all[i], new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, all[i] instanceof Choice ? ((Choice) all[i]).weight() : 1));
         }
         rows.addView(line);
         return this;
@@ -263,7 +263,7 @@ class HoloPanel extends FrameLayout {
             path.lineTo(l, u - s);
             path.lineTo(l, t + a);
             path.close();
-            fill = new LinearGradient(b.left, b.top, b.left, b.bottom, Tint.of(0xF5114450), Tint.of(0xF5062129), Shader.TileMode.CLAMP);
+            fill = new LinearGradient(b.left, b.top, b.left, b.bottom, Tint.of(Tint.BACK, 0xF5114450), Tint.of(Tint.BACK, 0xF5062129), Shader.TileMode.CLAMP);
         }
 
         @Override public void draw(Canvas c) {
@@ -274,7 +274,7 @@ class HoloPanel extends FrameLayout {
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.6f * dp);
-            p.setColor(0xFFC98A58);
+            p.setColor(Tint.of(0xFFC98A58));
             c.drawPath(path, p);
         }
 

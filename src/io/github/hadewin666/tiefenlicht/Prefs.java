@@ -13,7 +13,9 @@ class Prefs {
 
     private final SharedPreferences sp;
     boolean holoIcons, tilt, haptics, strip, weather;
-    int motion, accent, motif;
+    int motion, motif;
+    /** One of Tint.NAMES for each of Tint.PART_NAMES. */
+    final int[] colours = new int[Tint.PARTS];
 
     Prefs(Context c) {
         sp = c.getSharedPreferences("tiefenlicht", Context.MODE_PRIVATE);
@@ -22,15 +24,19 @@ class Prefs {
         haptics = sp.getBoolean("haptics", true);
         strip = sp.getBoolean("strip", true);
         weather = sp.getBoolean("weather", true);
-        accent = sp.getInt("accent", 0);
+        // Version 0.5 had one colour for everything but the ring.
+        int one = sp.getInt("accent", Tint.SEA);
+        for (int i = 0; i < Tint.PARTS; i++) colours[i] = sp.getInt("colour" + i, i == Tint.RING ? Tint.COPPER : one);
         motif = sp.getInt("motif", City.ATLANTIS);
         motion = sp.getInt("motion", MOTION_FULL);
     }
 
     void save() {
-        sp.edit().putBoolean("holoIcons", holoIcons).putBoolean("tilt", tilt)
+        SharedPreferences.Editor e = sp.edit();
+        for (int i = 0; i < Tint.PARTS; i++) e.putInt("colour" + i, colours[i]);
+        e.putBoolean("holoIcons", holoIcons).putBoolean("tilt", tilt)
                 .putBoolean("haptics", haptics).putBoolean("strip", strip).putBoolean("weather", weather).putInt("motion", motion)
-                .putInt("accent", accent).putInt("motif", motif).apply();
+                .putInt("motif", motif).apply();
     }
 
     /** Saved lines of the ring, see Slot, or null before the first start. */

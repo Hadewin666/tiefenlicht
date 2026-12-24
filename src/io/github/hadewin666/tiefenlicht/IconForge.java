@@ -69,7 +69,7 @@ final class IconForge {
             lo = Math.min(lo, l);
             hi = Math.max(hi, l);
         }
-        int top = Tint.fresh(TOP), bottom = Tint.fresh(BOTTOM);
+        int top = Tint.sign(TOP), bottom = Tint.sign(BOTTOM);
         boolean flat = !shades || hi - lo < 0.18f;
         int w = b.getWidth();
         for (int i = 0; i < p.length; i++) {
@@ -100,7 +100,7 @@ final class IconForge {
             }
         }
         if (n == 0) return toLight(b, true);
-        int top = Tint.fresh(TOP), bottom = Tint.fresh(BOTTOM);
+        int top = Tint.sign(TOP), bottom = Tint.sign(BOTTOM);
         float pr = r / (float) n, pg = g / (float) n, pb = bl / (float) n;
         for (int i = 0; i < p.length; i++) {
             float a = (p[i] >>> 24) / 255f;

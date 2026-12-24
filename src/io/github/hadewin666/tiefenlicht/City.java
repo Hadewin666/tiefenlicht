@@ -12,14 +12,17 @@ import java.util.Arrays;
  */
 final class City {
     /** Saved as numbers, so only ever add at the end. */
-    static final int ATLANTIS = 0, LIFE = 1, POWER = 2, FIR = 3, PYRAMID = 4;
-    static final String[] NAMES = {"Atlantis", "Lebensbaum", "Strom", "Weihnacht", "Pyramide"};
+    static final int ATLANTIS = 0, LIFE = 1, POWER = 2, FIR = 3, PYRAMID = 4, WIRES = 5;
+    static final String[] NAMES = {"Atlantis", "Lebensbaum", "Strom", "Weihnacht", "Pyramide", "Leitungen"};
     private static final float TURN = (float) (2 * Math.PI), PYLON = .82f;
     private static final int LEAF = 0, RED = 1, GOLD = 2, ACCENT = 3, LIGHT = 4;
 
     final int motif;
     /** Pairs of height and radius: how wide the centre is where the battery ring goes around it. */
     private float[] profile;
+    /** First point of each cable, and one past the last. */
+    private static final int CABLES = 22;
+    private final int[] cables = new int[CABLES + 1];
     /** Index of the point, radius and kind of each spot of light. */
     private float[] dots = new float[200 * 3];
     private int dn;
@@ -45,6 +48,7 @@ final class City {
             case POWER: tesla(); break;
             case FIR: fir(); break;
             case PYRAMID: pyramid(); break;
+            case WIRES: wires(); break;
             default: atlantis();
         }
         v = Arrays.copyOf(v, vn * 3);
@@ -231,6 +235,42 @@ final class City {
         }
     }
 
+    /** Cables run in from the rim, climb up the middle and end in knots at different heights. */
+    private void wires() {
+        int n = CABLES;
+        for (int i = 0; i < n; i++) {
+            float a = i * TURN / n, side = i % 2 == 0 ? 1 : -1, r = .075f + .05f * (i % 3), high = .50f + .92f * (i * 7 % n) / (n - 1);
+            cables[i] = vn;
+            int p = polar(a, .95f, 0);
+            for (float q = .86f; q > .60f; q -= .09f) p = to(p, polar(a, q, 0));
+            a += side * .13f;
+            for (float q = .50f; q > .27f; q -= .10f) p = to(p, polar(a, q, 0));
+            p = to(p, polar(a, r + .07f, .02f));
+            p = to(p, polar(a, r, .09f));
+            float y = .18f;
+            for (; y < high - .12f; y += .09f) {
+                // Now and then a cable changes its lane.
+                if (Math.abs(y - .36f) < .01f || Math.abs(y - .81f) < .01f) a += side * .42f;
+                p = to(p, polar(a, r, y));
+            }
+            float out = .22f + .055f * (i % 5);
+            p = to(p, polar(a, r + (out - r) * .35f, high - .05f));
+            p = to(p, polar(a, out, high));
+            p = to(p, polar(a, out, high + .07f));
+            dot(p, .024f, LEAF);
+        }
+        cables[n] = vn;
+        top = 1.52f;
+        profile = new float[]{0, .34f, .12f, .24f, .45f, .26f, .60f, .46f, 1.45f, .46f, top, .30f};
+        spireEdges = en;
+        for (int k = 0; k < 4; k++) {
+            building = k;
+            float a = (k + .5f) * TURN / 4, x = .80f * (float) Math.sin(a), z = .80f * (float) Math.cos(a);
+            prism(x, z, .11f, .11f, 0, .22f, 4, a);
+            prism(x, z, .07f, .07f, .22f, .30f, 4, a);
+        }
+    }
+
     private static float mix(float a, float b, float t) {
         return a + (b - a) * t;
     }
@@ -374,12 +414,13 @@ final class City {
         paint.setStyle(Paint.Style.STROKE);
         for (int k = 0; k < 3; k++) {
             paint.setStrokeWidth(dp * (.6f + .2f * k));
-            float a = light * (.42f + .2f * k);
+            float a = light * (.42f + .2f * k) * (motif == WIRES ? .62f : 1);
             paint.setColor(motif == FIR ? HoloView.raw(k == 0 ? 0x2C7F55 : k == 1 ? 0x4FCB82 : 0x8DF5B4, a)
                     : HoloView.alpha(k == 0 ? 0x2F8C96 : k == 1 ? 0x63DAD6 : 0xA9F7EE, a));
             c.drawLines(lines[k], 0, count[k], paint);
         }
         if (dn > 0) glitter(c, paint, size, light * grow, charge, t);
+        if (motif == WIRES && grow == 1) pulses(c, paint, light, t, dp);
         if (motif == POWER && grow == 1) sparks(c, s, paint, size, sin, cos, levels, light, t, dp);
         if (motif == FIR && grow == 1) star(c, s, paint, size, light, t, dp);
     }
@@ -432,6 +473,44 @@ final class City {
             paint.setColor(HoloView.alpha(HoloView.ICE, light * (strong ? .95f : .45f)));
             c.drawPath(work, paint);
         }
+    }
+
+    /** Flashes of light shoot through the cables, some up and some down, each in its own rhythm. */
+    private void pulses(Canvas c, Paint paint, float light, float t, float dp) {
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        for (int i = 0; i < CABLES; i++) {
+            int first = cables[i], last = cables[i + 1] - 1 - first;
+            for (int k = 0; k < 2; k++) {
+                float pace = .55f + .35f * (1 + noise(i * 17 + k)) / 2, run = t * pace + i * .37f + k * .55f;
+                // Longer than the cable itself, so that it rests in between.
+                float head = run % 1 * 1.5f, tail = Math.max(0, head - .17f);
+                if (tail >= 1) continue;
+                head = Math.min(1, head);
+                boolean down = (i + (int) run) % 3 == 0;
+                float from = (down ? 1 - head : tail) * last, until = (down ? 1 - tail : head) * last;
+                work.rewind();
+                along(first, from, true);
+                for (int q = (int) from + 1; q < until; q++) work.lineTo(px[first + q], py[first + q]);
+                along(first, until, false);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(6 * dp);
+                paint.setColor(HoloView.alpha(HoloView.AQUA, light * .28f));
+                c.drawPath(work, paint);
+                paint.setStrokeWidth(1.9f * dp);
+                paint.setColor(HoloView.alpha(HoloView.ICE, light));
+                c.drawPath(work, paint);
+            }
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStrokeJoin(Paint.Join.MITER);
+    }
+
+    private void along(int first, float at, boolean start) {
+        int i = first + (int) at, j = Math.min(i + 1, vn - 1);
+        float u = at - (int) at, x = u == 0 ? px[i] : mix(px[i], px[j], u), y = u == 0 ? py[i] : mix(py[i], py[j], u);
+        if (start) work.moveTo(x, y);
+        else work.lineTo(x, y);
     }
 
     /** -1..1, always the same for the same number. */

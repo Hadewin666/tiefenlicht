@@ -62,6 +62,8 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     private Prefs prefs;
     private SensorManager sensors;
     private Sensor accelerometer;
+    /** The part whose colour is being chosen, or Tint.PARTS for all of them. */
+    private int painting = Tint.BACK;
     private boolean resumed, sensing, listening;
     private float baseX, baseY, smoothX, smoothY;
     private int sensorEvents;
@@ -517,16 +519,32 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     /** Colour and figure. The sheet is low, so the choice shows at once behind it. */
     private void appearance(boolean animate) {
-        panel.begin("Farbe und Motiv", holo::release).clear();
-        View[] colours = new View[Tint.NAMES.length], figures = new View[City.NAMES.length];
-        for (int i = 0; i < colours.length; i++) colours[i] = new Choice(this, i, i == prefs.accent, false);
-        for (int i = 0; i < figures.length; i++) figures[i] = new Choice(this, i, i == prefs.motif, true);
-        panel.section("Farbe · " + Tint.NAMES[prefs.accent]);
-        panel.choices(colours, Tint.NAMES, i -> {
-            if (i == prefs.accent) return;
-            prefs.accent = i;
+        View[] parts = new View[Tint.PARTS + 1], figures = new View[City.NAMES.length];
+        String[] partNames = new String[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            partNames[i] = i == Tint.PARTS ? "Alles" : Tint.PART_NAMES[i];
+            parts[i] = new Choice(this, Choice.PART, i, partNames[i], i == painting);
+        }
+        int now = painting < Tint.PARTS ? prefs.colours[painting] : sameColour();
+        List<View> colours = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < Tint.NAMES.length; i++) {
+            if (!Tint.offered(painting < Tint.PARTS ? painting : Tint.SIGNS, i)) continue;
+            colours.add(new Choice(this, Choice.COLOUR, i, Tint.NAMES[i], i == now));
+            names.add(Tint.NAMES[i]);
+        }
+        for (int i = 0; i < figures.length; i++) figures[i] = new Choice(this, Choice.FIGURE, i, City.NAMES[i], i == prefs.motif);
+        panel.begin("Farbe" + (now < 0 ? "" : " · " + Tint.NAMES[now]), holo::release).clear();
+        panel.choices(parts, partNames, i -> {
+            painting = i;
+            appearance(false);
+        });
+        panel.choices(colours.toArray(new View[0]), names.toArray(new String[0]), i -> {
+            int signs = prefs.colours[Tint.SIGNS];
+            if (painting < Tint.PARTS) prefs.colours[painting] = i;
+            else Arrays.fill(prefs.colours, i);
             restyle();
-            if (prefs.holoIcons) apps.reload();
+            if (prefs.holoIcons && signs != prefs.colours[Tint.SIGNS]) apps.reload();
         });
         panel.section("Motiv in der Mitte");
         panel.choices(figures, City.NAMES, i -> {
@@ -535,6 +553,12 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             restyle();
         });
         panel.open(animate);
+    }
+
+    /** The colour that all parts share, or -1. */
+    private int sameColour() {
+        for (int c : prefs.colours) if (c != prefs.colours[0]) return -1;
+        return prefs.colours[0];
     }
 
     private void restyle() {

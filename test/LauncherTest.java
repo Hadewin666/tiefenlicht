@@ -436,20 +436,28 @@ public class LauncherTest {
     }
 
     @Test public void coloursCanBeChosen() throws Exception {
-        for (int i = 1; i < Tint.NAMES.length; i++) {
-            pick(Tint.NAMES[i]);
-            act.panel.close(); settleIcons(); save("tint-" + i + ".png");
-            assertEquals(i, new Prefs(act).accent);
+        assertArrayEquals(new int[]{0, 8, 0, 0}, new Prefs(act).colours);
+        String[][] looks = {{"Schwarz", "Silber", "Glut", "Eis"}, {"Violett", "Gold", "Magenta", "Silber"}, {"Grün", "Schwarz", "Gold", "Gold"}};
+        for (int l = 0; l < looks.length; l++) {
+            for (int i = 0; i < 4; i++) { tab(Tint.PART_NAMES[i]); pick(looks[l][i]); }
+            if (l == 0) save("look-parts.png");
+            act.panel.close(); settleIcons(); save("mix-" + l + ".png");
+            for (int i = 0; i < 4; i++) assertEquals(looks[l][i], Tint.NAMES[new Prefs(act).colours[i]]);
         }
-        pick("Gold"); frame(200); save("gold-panel.png"); act.panel.close();
-        act.holo.openArchive(true); frame(900); save("gold-apps.png");
-        act.holo.goHome(); frame(700); act.holo.openDeck(true); frame(900); save("gold-towers.png");
+        act.holo.openArchive(true); frame(900); save("mix-apps.png");
+        act.holo.goHome(); frame(700); act.holo.openDeck(true); frame(900); save("mix-towers.png");
         act.holo.goHome(); frame(700);
-        pick("Meer");
-        assertEquals(0, new Prefs(act).accent);
+        tab("Symbole"); assertNull("no black writing", find(act.panel, "Schwarz"));
+        tab("Alles"); pick("Violett");
+        assertArrayEquals(new int[]{2, 2, 2, 2}, new Prefs(act).colours);
+        save("all-panel.png");
+        // Someone coming from 0.5 keeps the colour.
+        act.getSharedPreferences("tiefenlicht", 0).edit().clear().putInt("accent", 5).commit();
+        assertArrayEquals(new int[]{5, 8, 5, 5}, new Prefs(act).colours);
     }
+    void tab(String part) throws Exception { pick(part); }
 
-    @After public void backToSea() { Tint.choose(0); }
+    @After public void backToSea() { Tint.choose(new int[]{0, 8, 0, 0}); }
 
     @Test public void settingsOpenAndRingEdits() throws Exception {
         tap(KEY5, H - 63 - 58 * 2.625f); frame(500);

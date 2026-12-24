@@ -1,3 +1,4 @@
 - Neu unter „Anpassen“: „Farbe und Motiv“ mit sofort sichtbarer Vorschau.
-- Acht Akzentfarben für die ganze Oberfläche samt Hologramm-Symbolen.
-- Fünf Motive für die Mitte: Atlantis, Lebensbaum, Strom, Weihnacht und Pyramide. Alle zeigen Akkustand, Lautstärken und Helligkeit.
+- Hintergrund, Ring, Motiv und Symbole haben je eine eigene Farbe. „Alles“ färbt sie gemeinsam.
+- Sechs Motive für die Mitte: Atlantis, Lebensbaum, Strom, Weihnacht, Pyramide und Leitungen mit zuckenden Impulsen.
+- Alle Motive zeigen Akkustand, Lautstärken und Helligkeit.
