@@ -1,6 +1,6 @@
 # Tiefenlicht
 
-Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 120 KB.
+Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 130 KB.
 
 <img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230">
 
@@ -15,16 +15,21 @@ Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken
 | Taste unten halten | Taste mit einer App oder Funktion belegen |
 | App halten und zwischen zwei andere ziehen | Verschieben |
 | Stadt antippen | Türme für Lautstärken und Helligkeit, dazu WLAN, Taschenlampe, Bluetooth |
+| Temperatur über der Stadt antippen | Wettervorhersage |
 | Hochwischen | Alle Apps und Suche |
 | Bei der Uhr nach unten ziehen | Benachrichtigungen |
 | Freie Fläche halten | Einstellungen |
 
 Der Turm in der Mitte der Stadt leuchtet bis zum Akkustand. Unter der Uhr stehen der nächste Termin und der nächste Wecker.
 
+Über der Stadt zeigt sich das Wetter aus [Breezy Weather](https://github.com/breezy-weather/breezy-weather) (ab 6.1). Tiefenlicht liest es von dieser App und geht selbst nicht ins Internet.
+
 ## Berechtigungen
 
 * **Kalender lesen:** nur für den nächsten Termin, wird erst beim Antippen erfragt.
 * **Systemeinstellungen ändern:** nur für die Helligkeit, ebenfalls erst beim Antippen.
+* **Breezy Weather Daten lesen:** nur für das Wetter des ersten Ortes, ebenfalls erst beim Antippen.
+* **Wecker stellen:** Uhr-Apps verlangen sie, damit sie die Weckerliste öffnen. Tiefenlicht stellt selbst keine Wecker.
 
 ## Bauen
 

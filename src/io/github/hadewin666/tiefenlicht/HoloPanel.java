@@ -133,6 +133,16 @@ class HoloPanel extends FrameLayout {
         return this;
     }
 
+    /** Something to read, not to tap. */
+    HoloPanel line(String label, String value) {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setPadding(px(14), px(6), px(14), px(6));
+        r.addView(textView(label, 15, 0xFFD8FFFA), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        r.addView(textView(value, 15, 0xFFFFB968));
+        rows.addView(r);
+        return this;
+    }
+
     /** A text field with a button to save it. */
     HoloPanel input(String value, Consumer<String> save) {
         EditText e = new EditText(getContext());

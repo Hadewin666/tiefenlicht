@@ -44,6 +44,7 @@ class HoloView extends View {
         void notifications();
         void clock();
         void chip(int kind);
+        void weather();
         void allowBrightness();
         void wifi();
         void bluetooth();
@@ -65,6 +66,7 @@ class HoloView extends View {
     private final Host host;
     private final Prefs prefs;
     private final City city = new City();
+    private final Sky sky = new Sky();
     private final Space space = new Space(), drum = new Space(), flat = new Space();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -76,6 +78,9 @@ class HoloView extends View {
 
     private final Controls controls;
     private final Strip strip;
+    private final Weather weather;
+    /** Shown instead of the weather while Breezy Weather has not been asked yet, or null. */
+    String weatherHint;
     private final Keys keys;
     private List<Slot> ring = Collections.emptyList();
     private List<AppItem> archive = Collections.emptyList();
@@ -97,7 +102,7 @@ class HoloView extends View {
     private float open, openTarget;
     private float boot = 1;
     private float ripple = 1, rippleAngle;
-    private float ambient, scan;
+    private float ambient, scan, air;
     private float scroll;
     float tiltX, tiltY;
     private float tiltToX, tiltToY;
@@ -132,7 +137,7 @@ class HoloView extends View {
     private final Matrix matrix = new Matrix();
     private static final float[] SQUARE = {-1, -1, 1, -1, 1, 1, -1, 1};
     private final float[] quad = new float[8];
-    private final RectF rect = new RectF(), clockRect = new RectF(), titleRect = new RectF();
+    private final RectF rect = new RectF(), clockRect = new RectF(), weatherRect = new RectF(), titleRect = new RectF();
     private final RectF[] chips = {new RectF(), new RectF(), new RectF()};
     private final RectF mini = new RectF();
     private static final RectF ICON = new RectF(-.74f, -.74f, .74f, .74f);
@@ -146,10 +151,11 @@ class HoloView extends View {
     private final Integer[] order = new Integer[Apps.RING_MAX];
     private final float[] lamp = new float[36 * 4];
 
-    HoloView(Context c, Prefs prefs, Controls controls, Strip strip, Keys keys, Host host) {
+    HoloView(Context c, Prefs prefs, Controls controls, Strip strip, Weather weather, Keys keys, Host host) {
         super(c);
         this.controls = controls;
         this.strip = strip;
+        this.weather = weather;
         this.keys = keys;
         this.prefs = prefs;
         this.host = host;
@@ -478,6 +484,7 @@ class HoloView extends View {
             float life = Math.min(1, left / (float) FADE_MS);
             ambient += dt * .11f * life;
             scan += dt * .22f * life;
+            air += dt * life;
         }
         return moving;
     }
@@ -581,8 +588,12 @@ class HoloView extends View {
         while (k < n && slotDepth(order[k]) < -.02f) drawSlot(c, order[k++], fade, grow);
         float size = ringR * .70f;
         float charge = battery < 0 ? 1 : battery / 100f;
+        Weather.Report sees = prefs.weather ? weather.report : null;
+        if (sees != null) sky.draw(c, space, paint, false, sees.code, sees.daylight, size, air, fade * grow, dp);
         city.draw(c, space, paint, size, yaw * .5f + ambient, grow, fade, charge, controls.level, dp);
+        if (sees != null) sky.draw(c, space, paint, true, sees.code, sees.daylight, size, air, fade * grow, dp);
         if (battery >= 0 && boot == 1) drawCharge(c, size, charge, fade);
+        drawWeather(c, sees, size, fade * grow);
         if (boot < 1) scanRing(c, size, city.height() * grow, .9f * fade);
         else if (!calm && SystemClock.uptimeMillis() < awakeUntil) {
             float life = Math.min(1, (awakeUntil - SystemClock.uptimeMillis()) / (float) FADE_MS);
@@ -747,6 +758,29 @@ class HoloView extends View {
         text.setTextSize(13 * dp);
         text.setColor(alpha(tint, fade));
         c.drawText(battery + " %", space.sx + 7 * dp, space.sy + 4.5f * dp, text);
+    }
+
+    /** Temperature and sky in words, above the spire. */
+    private void drawWeather(Canvas c, Weather.Report r, float size, float fade) {
+        weatherRect.setEmpty();
+        if (r == null && weatherHint == null) return;
+        space.project(0, size * city.height(), 0);
+        // Keep clear of the strip on short screens.
+        float x = homeX, y = Math.max(space.sy - 29 * dp, chips[Strip.EVENT].bottom + 32 * dp), half = 84 * dp;
+        weatherRect.set(x - half, y - 32 * dp, x + half, y + 28 * dp);
+        if (r != null) {
+            text.setTypeface(light);
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(34 * dp);
+            for (int l = 1; l >= 0; l--) {
+                text.setColor(alpha(l == 0 ? ICE : 0x2F8C96, fade * (l == 0 ? 1 : .8f)));
+                c.drawText(r.degrees, x - tiltX * l * 3 * dp + 4 * dp, y + l * 1.4f * dp, text);
+            }
+        }
+        text.setTypeface(strong);
+        text.setTextSize(12 * dp);
+        String s = r != null ? r.what : weatherHint;
+        label(c, TextUtils.ellipsize(s, text, 2 * half, TextUtils.TruncateAt.END).toString(), x, y + 18 * dp, 12 * dp, alpha(r != null ? 0xA6DEDA : AMBER, fade));
     }
 
     /** Where the dragged tile would be put between its neighbours. */
@@ -1671,6 +1705,7 @@ class HoloView extends View {
                 return;
             }
             if (clockRect.contains(x, y)) host.clock();
+            else if (weatherRect.contains(x, y)) host.weather();
             else if (inCity(x, y)) openDeck(true);
         }
     }
