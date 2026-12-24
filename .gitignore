@@ -3,3 +3,4 @@ build/
 *.keystore
 key.pass
 *.apk
+!veroeffentlichung/Tiefenlicht.apk
