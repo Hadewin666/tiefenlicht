@@ -1,0 +1,223 @@
+package io.github.hadewin666.tiefenlicht;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.text.InputFilter;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/** A glass sheet that swings up from the console: app menu and settings. */
+class HoloPanel extends FrameLayout {
+    private final float dp = getResources().getDisplayMetrics().density;
+    private final Typeface strong;
+    private final LinearLayout rows;
+    private final ScrollView sheet;
+    private Runnable onClosed;
+
+    HoloPanel(Context c) {
+        super(c);
+        strong = Typeface.createFromAsset(c.getAssets(), "jura_semibold.ttf");
+        setVisibility(GONE);
+        setBackgroundColor(0x99020B10);
+        setOnClickListener(v -> close());
+        rows = new LinearLayout(c);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(px(10), px(18), px(10), px(14));
+        sheet = new ScrollView(c);
+        sheet.setBackground(new Glass(dp));
+        sheet.setVerticalScrollBarEnabled(false);
+        sheet.addView(rows);
+        sheet.setClickable(true);
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(px(18), px(48), px(18), px(18));
+        addView(sheet, lp);
+    }
+
+    private int px(float v) {
+        return Math.round(v * dp);
+    }
+
+    void setInsets(int top, int bottom) {
+        setPadding(0, top, 0, bottom);
+    }
+
+    HoloPanel begin(String title, Runnable onClosed) {
+        this.onClosed = onClosed;
+        rows.removeAllViews();
+        sheet.scrollTo(0, 0);
+        TextView t = textView(title, 21, 0xFFD8FFFA);
+        t.setPadding(px(14), px(2), px(14), px(12));
+        t.setMaxLines(2);
+        rows.addView(t);
+        return this;
+    }
+
+    HoloPanel row(String label, Runnable action) {
+        return row(label, null, action);
+    }
+
+    /** A row with a value on the right stays open and refreshes the value. */
+    HoloPanel row(String label, Supplier<String> value, Runnable action) {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(px(52));
+        r.setPadding(px(14), px(6), px(14), px(6));
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFB968), null, new ColorDrawable(0xFFFFFFFF)));
+        r.addView(textView(label, 16, 0xFFD8FFFA), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        TextView v = value == null ? null : textView(value.get(), 15, 0xFFFFB968);
+        if (v != null) r.addView(v);
+        r.setOnClickListener(x -> {
+            if (v == null) {
+                close();
+                action.run();
+            } else {
+                action.run();
+                v.setText(value.get());
+            }
+        });
+        rows.addView(r);
+        return this;
+    }
+
+    /** A text field with a button to save it. */
+    HoloPanel input(String value, Consumer<String> save) {
+        EditText e = new EditText(getContext());
+        e.setText(value);
+        e.setTextSize(18);
+        e.setTextColor(0xFFD8FFFA);
+        e.setTypeface(strong);
+        e.setSingleLine(true);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        e.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        e.setSelectAllOnFocus(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(px(10), 0, px(10), px(8));
+        rows.addView(e, lp);
+        Runnable done = () -> {
+            String s = e.getText().toString().trim();
+            if (!s.isEmpty()) save.accept(s);
+        };
+        e.setOnEditorActionListener((v, action, ev) -> {
+            close();
+            done.run();
+            return true;
+        });
+        return row("Speichern", done);
+    }
+
+    private TextView textView(String s, float sp, int color) {
+        TextView t = new TextView(getContext());
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setTypeface(strong);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    void open(boolean animate) {
+        animate().cancel();
+        sheet.animate().cancel();
+        setVisibility(VISIBLE);
+        setAlpha(1);
+        sheet.setAlpha(1);
+        sheet.setRotationX(0);
+        sheet.setTranslationY(0);
+        if (!animate) return;
+        setAlpha(0);
+        animate().alpha(1).setDuration(140);
+        sheet.setCameraDistance(9000 * dp);
+        sheet.post(() -> sheet.setPivotY(sheet.getHeight()));
+        sheet.setRotationX(-38);
+        sheet.setTranslationY(px(40));
+        sheet.animate().rotationX(0).translationY(0).setDuration(240).setInterpolator(new DecelerateInterpolator(2));
+    }
+
+    boolean isOpen() {
+        return getVisibility() == VISIBLE;
+    }
+
+    void close() {
+        if (!isOpen()) return;
+        View typing = findFocus();
+        if (typing instanceof EditText) {
+            ((InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindowToken(), 0);
+            typing.clearFocus();
+        }
+        animate().cancel();
+        sheet.animate().cancel();
+        setVisibility(GONE);
+        if (onClosed != null) onClosed.run();
+        onClosed = null;
+    }
+
+    /** Dark sea glass with a copper frame and two cut corners. */
+    static final class Glass extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final float dp;
+        private Shader fill;
+
+        Glass(float dp) {
+            this.dp = dp;
+        }
+
+        @Override protected void onBoundsChange(Rect b) {
+            float a = 22 * dp, s = 7 * dp, i = dp;
+            float l = b.left + i, t = b.top + i, r = b.right - i, u = b.bottom - i;
+            a = Math.min(a, b.height() * .4f);
+            path.rewind();
+            path.moveTo(l + a, t);
+            path.lineTo(r - s, t);
+            path.lineTo(r, t + s);
+            path.lineTo(r, u - a);
+            path.lineTo(r - a, u);
+            path.lineTo(l + s, u);
+            path.lineTo(l, u - s);
+            path.lineTo(l, t + a);
+            path.close();
+            fill = new LinearGradient(b.left, b.top, b.left, b.bottom, 0xF5114450, 0xF5062129, Shader.TileMode.CLAMP);
+        }
+
+        @Override public void draw(Canvas c) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            p.setShader(fill);
+            c.drawPath(path, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f * dp);
+            p.setColor(0xFFC98A58);
+            c.drawPath(path, p);
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+}

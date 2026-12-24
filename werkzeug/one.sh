@@ -1,0 +1,3 @@
+cd ~/tc; . env.sh; B=$HOME/tc/st/one:$HOME/tc/st/cfg:$HOME/tc/stub/out:$(ls roblibs/*.jar | sed "s#^#$HOME/tc/#" | tr '\n' ':')
+timeout -s QUIT -k 3 ${T:-80} java -XX:+UnlockDiagnosticVMOptions -XX:-BytecodeVerificationRemote -Drobolectric.offline=true -Drobolectric.dependency.dir=$HOME/tc/sdk -Drobolectric.enabledSdks=$3 -Dshots=/tmp/shots37 -Duser.language=de -Duser.country=DE -Duser.timezone=Europe/Berlin -Xmx2600m -cp jars/new.jar:$HOME/tc/st/t:$B:$ANDROID_JAR One io.github.hadewin666.tiefenlicht.$1 $2 > /tmp/o1.$2.$3 2>&1
+grep -A14 RESULT /tmp/o1.$2.$3 | cut -c1-200 || echo "$2 killed"; grep -A30 '"SDK .*Main' /tmp/o1.$2.$3 | grep "at " | head -25 | cut -c1-150

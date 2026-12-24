@@ -1,0 +1,40 @@
+# Tiefenlicht
+
+Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 115 KB.
+
+<img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230">
+
+## Bedienung
+
+| Geste | Wirkung |
+| --- | --- |
+| Seitlich wischen | Ring drehen |
+| App antippen | App öffnen |
+| App halten | Menü |
+| App halten und auf eine andere ziehen | Ordner anlegen |
+| App halten und zwischen zwei andere ziehen | Verschieben |
+| Stadt antippen | Türme für Lautstärken und Helligkeit, dazu WLAN, Taschenlampe, Bluetooth |
+| Hochwischen | Alle Apps und Suche |
+| Bei der Uhr nach unten ziehen | Benachrichtigungen |
+| Freie Fläche halten | Einstellungen |
+
+Der Turm in der Mitte der Stadt leuchtet bis zum Akkustand. Unter der Uhr stehen der nächste Termin und der nächste Wecker.
+
+## Berechtigungen
+
+* **Kalender lesen:** nur für den nächsten Termin, wird erst beim Antippen erfragt.
+* **Systemeinstellungen ändern:** nur für die Helligkeit, ebenfalls erst beim Antippen.
+
+## Bauen
+
+`build.sh` braucht JDK 17+, `aapt2`, `zipalign`, `apksigner` und diese Variablen:
+
+* `ANDROID_JAR`, `ANDROID_RES`: Framework-Klassen und -Ressourcen (`org.robolectric:android-all` 15 und 13 von Maven Central)
+* `R8_JAR`: enthält D8
+* `KEY`, `PASS`: Signaturschlüssel. **Er gehört nicht in dieses Repository.** Updates lassen sich nur mit demselben Schlüssel installieren.
+
+Die Tests in `test/` laufen mit Robolectric. `werkzeug/apktest.sh` und `one.sh` prüfen dabei den Bytecode aus der fertigen APK statt des Quelltexts. Die Skripte erwarten ihre Hilfsdateien unter `~/tc`.
+
+## Schrift
+
+[Jura](https://github.com/google/fonts/tree/main/ofl/jura), SIL Open Font License, siehe `assets/jura_OFL.txt`.

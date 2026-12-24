@@ -1,0 +1,576 @@
+package io.github.hadewin666.tiefenlicht;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.role.RoleManager;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ShortcutInfo;
+import android.database.ContentObserver;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.AlarmClock;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import java.util.List;
+import java.util.Locale;
+
+public class HomeActivity extends Activity implements HoloView.Host, Apps.Listener, SensorEventListener {
+    Apps apps;
+    HoloView holo;
+    HoloPanel panel;
+    EditText search;
+    Controls controls;
+    Strip strip;
+    private static final int CALENDAR = 7;
+    private Prefs prefs;
+    private SensorManager sensors;
+    private Sensor accelerometer;
+    private boolean resumed, sensing, listening;
+    private float baseX, baseY, smoothX, smoothY;
+    private int sensorEvents;
+    private long pausedAt;
+    private float shownProgress = -1;
+
+    private final BroadcastReceiver ticks = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_BATTERY_CHANGED.equals(i.getAction())) {
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                if (level >= 0 && scale > 0) holo.setBattery(100 * level / scale);
+                showCharging(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
+                holo.invalidate();
+            } else if (PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(i.getAction())) {
+                holo.setPowerSave(powerSave());
+            } else if (AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(i.getAction())) {
+                strip.loadAlarm();
+            } else {
+                // The clock itself changed: "tomorrow" may mean something else now.
+                if (!Intent.ACTION_TIME_TICK.equals(i.getAction())) {
+                    strip.loadAlarm();
+                    strip.loadEvent();
+                }
+                strip.tick();
+                holo.invalidate();
+            }
+        }
+    };
+    /** Volume keys and automatic brightness end up in the system settings. */
+    private final ContentObserver values = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override public void onChange(boolean self) {
+            controls.refresh();
+            holo.invalidate();
+        }
+    };
+
+    private void showCharging(boolean plugged) {
+        strip.charge = "";
+        if (!plugged) return;
+        BatteryManager b = (BatteryManager) getSystemService(BATTERY_SERVICE);
+        long ms = Build.VERSION.SDK_INT >= 28 && b != null ? b.computeChargeTimeRemaining() : -1;
+        long min = ms / 60_000;
+        strip.chargeTitle = ms > 0 ? "Voll in" : "Akku";
+        strip.charge = ms == 0 ? "Voll" : ms < 0 ? "Lädt" : min < 60 ? Math.max(1, min) + " min" : min / 60 + ":" + String.format(Locale.ROOT, "%02d", min % 60) + " h";
+    }
+
+    /** Overridden in tests. */
+    Apps createApps(Prefs prefs) {
+        return new Apps(this, prefs, this);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        CrashReport.install(this);
+        String crash = CrashReport.read(this);
+        if (crash != null) CrashReport.show(this, crash, this::recreate);
+        else build();
+    }
+
+    private void build() {
+        prefs = new Prefs(this);
+        apps = createApps(prefs);
+        sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        accelerometer = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+
+        FrameLayout root = new FrameLayout(this);
+        Runnable redraw = () -> {
+            if (holo != null) holo.invalidate();
+        };
+        controls = new Controls(this, redraw);
+        strip = new Strip(this, redraw);
+        holo = new HoloView(this, prefs, controls, strip, this);
+        root.addView(holo);
+        search = buildSearch();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
+        root.addView(search, lp);
+        panel = new HoloPanel(this);
+        root.addView(panel);
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            applyInsets(in);
+            return in;
+        });
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        setContentView(root);
+        holo.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r > l && b > t) apps.start(Math.round(HoloView.unitFor(r - l, b - t) * .17f));
+        });
+    }
+
+    private int dp(float v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private EditText buildSearch() {
+        EditText e = new EditText(this);
+        e.setHint("App suchen");
+        e.setHintTextColor(0xFF8CCBC9);
+        e.setTextColor(0xFFD8FFFA);
+        e.setTextSize(17);
+        e.setTypeface(Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        e.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
+        e.setPadding(dp(24), 0, dp(24), 0);
+        e.setVisibility(View.GONE);
+        e.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                showArchive();
+            }
+        });
+        e.setOnEditorActionListener((v, action, ev) -> {
+            List<AppItem> found = apps.search(e.getText().toString());
+            if (e.length() > 0 && !found.isEmpty()) launch(found.get(0), new Rect(0, 0, holo.getWidth(), holo.getHeight()));
+            return true;
+        });
+        return e;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyInsets(WindowInsets in) {
+        int top, bottom;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            top = b.top;
+            bottom = Math.max(b.bottom, in.getInsets(WindowInsets.Type.ime()).bottom);
+        } else {
+            top = in.getSystemWindowInsetTop();
+            bottom = in.getSystemWindowInsetBottom();
+        }
+        holo.setInsets(top, bottom);
+        panel.setInsets(top, bottom);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) search.getLayoutParams();
+        lp.setMargins(dp(18), 0, dp(18), bottom + dp(12));
+        search.setLayoutParams(lp);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        f.addAction(Intent.ACTION_BATTERY_CHANGED);
+        f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        f.addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
+        listening = holo != null;
+        if (!listening) return;
+        registerReceiver(ticks, f);
+        controls.start();
+        getContentResolver().registerContentObserver(Settings.System.CONTENT_URI, true, values);
+    }
+
+    @Override protected void onStop() {
+        if (listening) {
+            unregisterReceiver(ticks);
+            controls.stop();
+            getContentResolver().unregisterContentObserver(values);
+        }
+        listening = false;
+        if (holo != null) {
+            holo.goHome();
+            panel.close();
+        }
+        super.onStop();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (holo == null) return;
+        holo.resume(pausedAt == 0 || SystemClock.elapsedRealtime() - pausedAt > 60_000);
+        holo.setPowerSave(powerSave());
+        controls.refresh();
+        strip.loadAlarm();
+        strip.loadEvent();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        pausedAt = SystemClock.elapsedRealtime();
+        if (holo != null) holo.sleep();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (apps != null) {
+            apps.stop();
+            strip.stop();
+        }
+        super.onDestroy();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (holo == null) return;
+        // The home button always leads back to the ring.
+        panel.close();
+        holo.goHome();
+    }
+
+    @SuppressLint({"MissingSuperCall", "GestureBackNavigation"})
+    @Override public void onBackPressed() {
+        if (holo == null) return;
+        if (panel.isOpen()) panel.close();
+        else holo.stepBack();
+        // Otherwise stay: there is nothing behind the home screen.
+    }
+
+    private boolean powerSave() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isPowerSaveMode();
+    }
+
+    // ---- Apps ---------------------------------------------------------------------------
+
+    @Override public void onAppsChanged() {
+        holo.setRing(apps.ring);
+        showArchive();
+    }
+
+    @Override public void onIconReady() {
+        holo.invalidate();
+    }
+
+    private void showArchive() {
+        String q = search.getText().toString();
+        boolean filtered = !Apps.plain(q).isEmpty();
+        holo.setArchive(apps.search(q), filtered, filtered ? "Keine App heißt so" : "Apps werden geladen");
+    }
+
+    @Override public void launch(AppItem app, Rect bounds) {
+        if (!apps.launch(app, holo, bounds)) {
+            Toast.makeText(this, app.label + " lässt sich nicht öffnen", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override public void menu(Touchable item, Slot slot) {
+        hideKeyboard();
+        if (item instanceof Slot && ((Slot) item).isFolder()) {
+            folderMenu((Slot) item);
+            return;
+        }
+        AppItem app = item instanceof Slot ? ((Slot) item).apps.get(0) : (AppItem) item;
+        Slot place = slot != null ? slot : apps.slotOf(app);
+        panel.begin(app.label, holo::release);
+        for (ShortcutInfo s : apps.shortcuts(app)) {
+            panel.row(String.valueOf(s.getShortLabel()), () -> apps.startShortcut(s));
+        }
+        if (place != null && place.isFolder()) {
+            panel.row("Aus „" + place.name + "“ nehmen", () -> {
+                place.remove(app);
+                ringChanged();
+            });
+        } else if (place != null) {
+            panel.row("Vom Ring nehmen", () -> {
+                apps.ring.remove(place);
+                ringChanged();
+            });
+        } else if (apps.ring.size() < Apps.RING_MAX) {
+            panel.row("Auf den Ring setzen", () -> {
+                apps.ring.add(new Slot(app));
+                ringChanged();
+            });
+        } else {
+            panel.row("Ring ist voll (" + Apps.RING_MAX + " Plätze)", () -> {});
+        }
+        if (place == null || !place.isFolder()) {
+            for (Slot f : apps.ring) {
+                if (!f.isFolder() || f.apps.size() >= Slot.FOLDER_MAX) continue;
+                panel.row("In „" + f.name + "“ legen", () -> {
+                    if (place != null) apps.ring.remove(place);
+                    f.apps.add(app);
+                    ringChanged();
+                });
+            }
+        }
+        panel.row("App-Info", () -> apps.showInfo(app));
+        if (!isSystem(app)) {
+            panel.row("Deinstallieren", () -> open(new Intent(Intent.ACTION_DELETE,
+                    Uri.fromParts("package", app.component.getPackageName(), null)).putExtra(Intent.EXTRA_USER, app.user)));
+        }
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    private void folderMenu(Slot f) {
+        panel.begin(f.name, holo::release);
+        panel.row("Umbenennen", () -> rename(f));
+        if (apps.ring.size() - 1 + f.apps.size() <= Apps.RING_MAX) {
+            panel.row("Ordner auflösen", () -> {
+                int at = apps.ring.indexOf(f);
+                if (at < 0) return;
+                apps.ring.remove(at);
+                for (AppItem a : f.apps) apps.ring.add(at++, new Slot(a));
+                ringChanged();
+            });
+        }
+        panel.row("Ordner vom Ring nehmen", () -> {
+            apps.ring.remove(f);
+            ringChanged();
+        });
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    @Override public void rename(Slot f) {
+        panel.begin("Ordner umbenennen", holo::release);
+        panel.input(f.name, name -> {
+            f.name = name;
+            ringChanged();
+        });
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    @Override public String folderName(List<AppItem> in) {
+        return apps.folderName(in);
+    }
+
+    private boolean isSystem(AppItem app) {
+        try {
+            ApplicationInfo i = getPackageManager().getApplicationInfo(app.component.getPackageName(), 0);
+            return (i.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    @Override public void closeMenu() {
+        // The finger keeps holding the app, so do not report the panel as closed.
+        panel.begin("", null);
+        panel.close();
+    }
+
+    @Override public void ringChanged() {
+        apps.saveRing();
+        holo.setRing(apps.ring);
+    }
+
+    // ---- Settings -----------------------------------------------------------------------
+
+    @Override public void settings() {
+        String[] motion = {"Voll", "Sparsam", "Aus"};
+        panel.begin("Anpassen", holo::release);
+        if (!isDefaultHome()) panel.row("Als Startbildschirm festlegen", this::askForHome);
+        panel.row("Symbole", () -> prefs.holoIcons ? "Hologramm" : "Original", () -> {
+            prefs.holoIcons = !prefs.holoIcons;
+            prefs.save();
+            apps.reload();
+        });
+        panel.row("Animationen", () -> motion[prefs.motion], () -> {
+            prefs.motion = (prefs.motion + 1) % 3;
+            prefs.save();
+            holo.setPowerSave(powerSave());
+            if (prefs.motion != Prefs.MOTION_FULL) awake(false);
+        });
+        if (accelerometer != null) {
+            panel.row("Tiefe beim Neigen", () -> prefs.tilt ? "An" : "Aus", () -> {
+                prefs.tilt = !prefs.tilt;
+                prefs.save();
+                if (!prefs.tilt) {
+                    awake(false);
+                    holo.setTilt(0, 0);
+                }
+            });
+        }
+        panel.row("Termin und Wecker", () -> prefs.strip ? "An" : "Aus", () -> {
+            prefs.strip = !prefs.strip;
+            prefs.save();
+            holo.invalidate();
+        });
+        panel.row("Vibration", () -> prefs.haptics ? "An" : "Aus", () -> {
+            prefs.haptics = !prefs.haptics;
+            prefs.save();
+        });
+        panel.row("Android-Einstellungen", () -> open(new Intent(Settings.ACTION_SETTINGS)));
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    private boolean isDefaultHome() {
+        ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
+    }
+
+    private void askForHome() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager roles = (RoleManager) getSystemService(ROLE_SERVICE);
+            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 1);
+                return;
+            }
+        }
+        open(new Intent(Settings.ACTION_HOME_SETTINGS));
+    }
+
+    private void open(Intent i) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "Dafür ist keine App installiert", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ---- Scene callbacks ----------------------------------------------------------------
+
+    @SuppressLint("WrongConstant")
+    @Override public void notifications() {
+        try {
+            Object bar = getSystemService("statusbar");
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(bar);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Not offered on this device. Swiping from the edge still works.
+        }
+    }
+
+    @Override public void clock() {
+        open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+    }
+
+    @Override public void chip(int kind) {
+        if (kind == Strip.ALARM) {
+            clock();
+        } else if (!strip.mayReadCalendar()) {
+            requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, CALENDAR);
+        } else {
+            open(strip.openEvent != null ? strip.openEvent : Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR));
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] what, int[] result) {
+        super.onRequestPermissionsResult(code, what, result);
+        if (code != CALENDAR || strip == null || result.length == 0) return;
+        if (result[0] == PackageManager.PERMISSION_GRANTED) {
+            strip.loadEvent();
+        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
+            Toast.makeText(this, "Kalender lässt sich in der App-Info von Tiefenlicht erlauben", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override public void allowBrightness() {
+        open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    @Override public void wifi() {
+        open(new Intent(Build.VERSION.SDK_INT >= 29 ? Settings.Panel.ACTION_WIFI : Settings.ACTION_WIFI_SETTINGS));
+    }
+
+    @Override public void bluetooth() {
+        open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+    }
+
+    @Override public void archive(float progress) {
+        if (progress == shownProgress) return;
+        shownProgress = progress;
+        // Called while drawing, so change the other view right after this frame.
+        search.post(() -> {
+            search.setAlpha(Math.max(0, progress * 2 - 1));
+            search.setTranslationY((1 - progress) * dp(60));
+            search.setVisibility(progress > .3f ? View.VISIBLE : View.GONE);
+            if (progress < .5f && !holo.archiveOpen()) {
+                hideKeyboard();
+                if (search.length() > 0) search.setText("");
+            }
+        });
+    }
+
+    @Override public void focusSearch() {
+        search.setVisibility(View.VISIBLE);
+        search.requestFocus();
+        search.postDelayed(() -> {
+            InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (im != null && resumed) im.showSoftInput(search, 0);
+        }, 120);
+    }
+
+    private void hideKeyboard() {
+        if (!search.hasFocus()) return;
+        search.clearFocus();
+        InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(search.getWindowToken(), 0);
+    }
+
+    @Override public void awake(boolean on) {
+        boolean want = on && resumed && prefs.tilt && accelerometer != null;
+        if (want == sensing) return;
+        sensing = want;
+        if (want) {
+            sensorEvents = 0;
+            sensors.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_UI);
+        } else {
+            sensors.unregisterListener(this);
+        }
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        float x = e.values[0], y = e.values[1];
+        if (sensorEvents++ == 0) {
+            // Start where the picture currently is, so nothing jumps.
+            smoothX = x;
+            smoothY = y;
+            baseX = x + holo.tiltX * 4;
+            baseY = y - holo.tiltY * 4;
+        }
+        smoothX += (x - smoothX) * .25f;
+        smoothY += (y - smoothY) * .25f;
+        // However the phone is held becomes the new straight ahead.
+        baseX += (smoothX - baseX) * .012f;
+        baseY += (smoothY - baseY) * .012f;
+        holo.setTilt(clamp((baseX - smoothX) / 4), clamp((smoothY - baseY) / 4));
+    }
+
+    private static float clamp(float v) {
+        return Math.max(-1, Math.min(1, v));
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int a) {}
+}

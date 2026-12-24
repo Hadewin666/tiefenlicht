@@ -1,0 +1,42 @@
+package io.github.hadewin666.tiefenlicht;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Everything the launcher remembers. */
+class Prefs {
+    static final int MOTION_FULL = 0, MOTION_SAVE = 1, MOTION_OFF = 2;
+
+    private final SharedPreferences sp;
+    boolean holoIcons, tilt, haptics, strip;
+    int motion;
+
+    Prefs(Context c) {
+        sp = c.getSharedPreferences("tiefenlicht", Context.MODE_PRIVATE);
+        holoIcons = sp.getBoolean("holoIcons", true);
+        tilt = sp.getBoolean("tilt", true);
+        haptics = sp.getBoolean("haptics", true);
+        strip = sp.getBoolean("strip", true);
+        motion = sp.getInt("motion", MOTION_FULL);
+    }
+
+    void save() {
+        sp.edit().putBoolean("holoIcons", holoIcons).putBoolean("tilt", tilt)
+                .putBoolean("haptics", haptics).putBoolean("strip", strip).putInt("motion", motion).apply();
+    }
+
+    /** Saved lines of the ring, see Slot, or null before the first start. */
+    List<String> ring() {
+        String s = sp.getString("ring", null);
+        if (s == null) return null;
+        return s.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(s.split("\n")));
+    }
+
+    void saveRing(List<String> keys) {
+        sp.edit().putString("ring", TextUtils.join("\n", keys)).apply();
+    }
+}
