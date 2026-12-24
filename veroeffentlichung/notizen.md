@@ -1,4 +1,3 @@
-- Neu unter „Anpassen“: „Farbe und Motiv“ mit sofort sichtbarer Vorschau.
-- Hintergrund, Ring, Motiv und Symbole haben je eine eigene Farbe. „Alles“ färbt sie gemeinsam.
-- Sechs Motive für die Mitte: Atlantis, Lebensbaum, Strom, Weihnacht, Pyramide und Leitungen mit zuckenden Impulsen.
-- Alle Motive zeigen Akkustand, Lautstärken und Helligkeit.
+- Mehr Platz fürs Wetter: Der Ring sitzt tiefer, die Temperatur höher, und die Wolken schweben links und rechts neben dem Motiv.
+- Nachts steht der Mond in seiner echten Phase am Himmel, bei Wolken scheint er hindurch.
+- Die Vorhersage nennt die Mondphase und wie viel Prozent beleuchtet sind.

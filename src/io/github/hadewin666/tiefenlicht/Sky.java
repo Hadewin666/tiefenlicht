@@ -8,11 +8,13 @@ import android.graphics.Path;
 /** The weather around the city. Units: 1 = city radius. */
 final class Sky {
     private static final int DROPS = 54;
-    private static final float CLOUD = 1.16f;
+    private static final float CLOUD = 1.34f;
     private final float[] seed = new float[DROPS * 3];
     private final float[] lines = new float[DROPS * 4], dots = new float[DROPS * 2];
-    private final Path cloud = new Path(), moon = new Path(), work = new Path();
+    private final Path cloud = new Path(), work = new Path();
     private final Matrix matrix = new Matrix();
+    /** Set by tests to look at other nights. */
+    double moonPhase = -1;
 
     Sky() {
         java.util.Random r = new java.util.Random(3);
@@ -26,10 +28,6 @@ final class Sky {
         puff(-.42f, -.10f, .34f);
         puff(.12f, -.24f, .46f);
         puff(.58f, -.04f, .28f);
-        moon.addCircle(0, 0, 1, Path.Direction.CW);
-        Path bite = new Path();
-        bite.addCircle(.55f, -.35f, .88f, Path.Direction.CW);
-        moon.op(bite, Path.Op.DIFFERENCE);
     }
 
     private void puff(float x, float y, float r) {
@@ -53,19 +51,21 @@ final class Sky {
      * @param light 0..1 overall brightness
      */
     void draw(Canvas c, Space s, Paint paint, boolean front, String code, boolean daylight, float size, float t, float light, float dp) {
-        if (!front && (code.equals("clear") || code.equals("partly_cloudy") || code.equals("wind") || code.equals("haze"))) {
-            star(c, s, paint, daylight, size, t, light, dp);
-        }
+        boolean open = code.equals("clear") || code.equals("partly_cloudy") || code.equals("wind") || code.equals("haze");
+        if (!front && daylight && open) sun(c, s, paint, size, t, light, dp);
+        // The moon shows its phase even through clouds.
+        if (!front && !daylight) moon(c, s, paint, size, light * (open ? 1 : .8f), dp);
         int n = clouds(code);
         boolean storm = code.startsWith("thunder");
         // Two quick flashes every few seconds.
         float beat = t % 5.2f;
         float flash = storm && t > 1 ? beat < .12f ? 1 : beat > .22f && beat < .34f ? .7f : 0 : 0;
         for (int i = 0; i < n; i++) {
-            double a = i * 2 * Math.PI / n + .5 + t * .07;
-            float x = .62f * (float) Math.sin(a), z = .62f * (float) Math.cos(a);
+            // They hover to the left and right, so that the figure in the middle stays free.
+            int side = i % 2 == 0 ? -1 : 1;
+            float x = side * (i < 2 ? .82f : .92f) + .07f * (float) Math.sin(t * .23f + i * 1.9f), z = i < 2 ? .22f : -.35f;
             if (z >= 0 != front) continue;
-            s.project(x * size, (CLOUD + .10f * (i % 2)) * size, z * size);
+            s.project(x * size, (CLOUD + .05f * (i % 2) + (i < 2 ? 0 : .13f)) * size, z * size);
             float r = size * (.36f + .06f * (i % 3)) * s.scale;
             stamp(cloud, s.sx, s.sy, r);
             paint.setStyle(Paint.Style.FILL);
@@ -94,37 +94,60 @@ final class Sky {
         shape.transform(matrix, work);
     }
 
-    /** Sun or moon, standing to the right behind the spire. */
-    private void star(Canvas c, Space s, Paint paint, boolean daylight, float size, float t, float light, float dp) {
-        s.project(.62f * size, 1.42f * size, -.35f * size);
-        float r = size * .17f, x = s.sx, y = s.sy;
-        int tint = daylight ? HoloView.AMBER : 0xCFE9FF;
+    private float halo(Canvas c, Space s, Paint paint, int tint, float size, float light) {
+        s.project(.86f * size, 1.64f * size, -.35f * size);
+        float r = size * .17f;
         paint.setStyle(Paint.Style.FILL);
         for (int i = 3; i >= 1; i--) {
             paint.setColor(HoloView.raw(tint, light * .09f));
-            c.drawCircle(x, y, r * (1 + i * .45f), paint);
+            c.drawCircle(s.sx, s.sy, r * (1 + i * .45f), paint);
         }
-        if (daylight) {
-            paint.setColor(HoloView.raw(tint, light * .55f));
-            c.drawCircle(x, y, r, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.6f * dp);
-            paint.setColor(HoloView.raw(0xFFE2B0, light));
-            c.drawCircle(x, y, r, paint);
-            for (int i = 0; i < 12; i++) {
-                double a = i * Math.PI / 6 + t * .12;
-                float sin = (float) Math.sin(a), cos = (float) Math.cos(a), far = i % 2 == 0 ? 1.75f : 1.5f;
-                c.drawLine(x + sin * r * 1.28f, y + cos * r * 1.28f, x + sin * r * far, y + cos * r * far, paint);
-            }
-        } else {
-            stamp(moon, x, y, r);
-            paint.setColor(HoloView.raw(tint, light * .6f));
-            c.drawPath(work, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.4f * dp);
-            paint.setColor(HoloView.raw(HoloView.ICE, light));
-            c.drawPath(work, paint);
+        return r;
+    }
+
+    /** Stands to the right behind the figure. */
+    private void sun(Canvas c, Space s, Paint paint, float size, float t, float light, float dp) {
+        int tint = HoloView.AMBER;
+        float r = halo(c, s, paint, tint, size, light), x = s.sx, y = s.sy;
+        paint.setColor(HoloView.raw(tint, light * .55f));
+        c.drawCircle(x, y, r, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.6f * dp);
+        paint.setColor(HoloView.raw(0xFFE2B0, light));
+        c.drawCircle(x, y, r, paint);
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6 + t * .12;
+            float sin = (float) Math.sin(a), cos = (float) Math.cos(a), far = i % 2 == 0 ? 1.75f : 1.5f;
+            c.drawLine(x + sin * r * 1.28f, y + cos * r * 1.28f, x + sin * r * far, y + cos * r * far, paint);
         }
+    }
+
+    /** The moon as it stands in the sky tonight, seen from the northern half of the earth. */
+    private void moon(Canvas c, Space s, Paint paint, float size, float light, float dp) {
+        double phase = moonPhase >= 0 ? moonPhase : Moon.phase(System.currentTimeMillis());
+        int tint = 0xCFE9FF;
+        float r = halo(c, s, paint, tint, size, light * Moon.lit(phase) / 100f) * 1.15f, x = s.sx, y = s.sy;
+        paint.setColor(HoloView.raw(tint, light * .85f));
+        c.drawCircle(x, y, r, paint);
+        paint.setColor(HoloView.raw(0x7FA3BE, light * .55f));
+        c.drawCircle(x - r * .30f, y - r * .28f, r * .26f, paint);
+        c.drawCircle(x + r * .34f, y - r * .06f, r * .17f, paint);
+        c.drawCircle(x - r * .10f, y + r * .42f, r * .20f, paint);
+        // The dark part: one edge of the disc and the shadow line, which is half an ellipse.
+        float edge = (float) Math.cos(Math.toRadians(phase)), wide = Math.max(.001f, Math.abs(edge));
+        work.rewind();
+        work.arcTo(-1, -1, 1, 1, 270, -180, true);
+        work.arcTo(-wide, -1, wide, 1, 90, edge > 0 ? -180 : 180, false);
+        work.close();
+        matrix.setScale(phase <= 180 ? r : -r, r);
+        matrix.postTranslate(x, y);
+        work.transform(matrix);
+        paint.setColor(HoloView.raw(0x0A141B, light * .93f));
+        c.drawPath(work, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.2f * dp);
+        paint.setColor(HoloView.raw(HoloView.ICE, light * .6f));
+        c.drawCircle(x, y, r, paint);
     }
 
     /** kind: 0 rain, 1 snow, 2 both, 3 hail */
@@ -207,8 +230,8 @@ final class Sky {
 
     private void bolt(Canvas c, Space s, Paint paint, float size, int which, float flash, float light, float dp) {
         // Between the flashes it stays as a faint trace, so that a still picture shows it, too.
-        float x = .34f * (which % 2 == 0 ? 1 : -1), z = .5f;
-        float[] step = {0, 1.22f, -.09f, .86f, .05f, .84f, -.07f, .42f};
+        float x = .60f * (which % 2 == 0 ? 1 : -1), z = .5f;
+        float[] step = {0, 1.30f, -.09f, .86f, .05f, .84f, -.07f, .42f};
         work.rewind();
         for (int i = 0; i < step.length; i += 2) {
             s.project((x + step[i]) * size, step[i + 1] * size, z * size);

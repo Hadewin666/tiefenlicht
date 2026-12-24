@@ -89,7 +89,7 @@ class HoloView extends View {
 
     // Layout
     private int insetTop, insetBottom;
-    private float w, h, unit, ringR, homeX, homeY;
+    private float w, h, unit, ringR, homeX, homeY, clockY;
     private int cols = 4;
     private float cellW, rowH, viewTop, viewBottom, drumR;
 
@@ -338,7 +338,9 @@ class HoloView extends View {
         homeX = w / 2;
         // The keyboard also arrives as an inset; the home scene ignores it.
         float bottom = Math.min(insetBottom, 56 * dp);
-        homeY = insetTop + (h - insetTop - bottom) * .585f;
+        clockY = insetTop + (h - insetTop - bottom) * .585f;
+        // Low enough to leave room for the weather, but the label below the ring stays clear of the keys.
+        homeY = Math.min(insetTop + (h - insetTop - bottom) * .625f, keyY() - 100 * dp - ringR * .80f);
         cols = Math.max(4, Math.round(w / (96 * dp)));
         cellW = (w - 46 * dp) / cols;
         rowH = Math.min(cellW * 1.22f, 118 * dp);
@@ -781,9 +783,10 @@ class HoloView extends View {
     private void drawWeather(Canvas c, Weather.Report r, float size, float fade) {
         weatherRect.setEmpty();
         if (r == null && weatherHint == null) return;
-        space.project(0, size * city.height(), 0);
-        // Keep clear of the strip on short screens.
-        float x = homeX, y = Math.max(space.sy - 29 * dp, chips[Strip.EVENT].bottom + 32 * dp), half = 84 * dp;
+        space.project(0, size * city.clear(), 0);
+        // In the middle between the strip and the figure. Without the strip, just above the figure.
+        float free = prefs.strip ? chips[Strip.EVENT].bottom : clockRect.bottom;
+        float x = homeX, y = Math.max(Math.max((free + space.sy) / 2, space.sy - 58 * dp) + 3 * dp, free + 30 * dp), half = 84 * dp;
         weatherRect.set(x - half, y - 32 * dp, x + half, y + 28 * dp);
         if (r != null) {
             text.setTypeface(light);
@@ -968,7 +971,7 @@ class HoloView extends View {
         String time = DateFormat.format(h24 ? "HH:mm" : "h:mm", now).toString();
         String date = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString();
         float size = Math.min(unit * .235f, 104 * dp);
-        float base = insetTop + (homeY - unit * .56f - insetTop) * .34f + size * .36f;
+        float base = insetTop + (clockY - unit * .56f - insetTop) * .34f + size * .36f;
         base = Math.max(base, insetTop + size * .95f);
         text.setTypeface(light);
         text.setTextAlign(Paint.Align.CENTER);

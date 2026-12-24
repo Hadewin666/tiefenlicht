@@ -360,9 +360,16 @@ public class LauncherTest {
             weatherNow(code); frame(300); save("w-" + code + ".png");
         }
         pick("Weihnacht"); act.panel.close(); weatherNow("snow"); frame(400); save("w-fir.png");
+        act.weather.report.daylight = false; act.weather.report.code = "cloudy"; frame(50); save("w-firnight.png");
+        for (int i : new int[]{1, 2, 4, 5}) { pick(City.NAMES[i]); act.panel.close(); frame(300); save("w-fig" + i + ".png"); }
         pick("Atlantis"); act.panel.close(); frame(300);
         act.weather.report.daylight = false;
         act.weather.report.code = "clear"; frame(50); save("w-night.png");
+        java.lang.reflect.Field sf = HoloView.class.getDeclaredField("sky"); sf.setAccessible(true);
+        Sky sky = (Sky) sf.get(act.holo);
+        for (int p = 0; p < 360; p += 45) { sky.moonPhase = p; act.holo.invalidate(); frame(20); save("moon-" + p + ".png"); }
+        sky.moonPhase = -1;
+        act.weather.report.code = "cloudy"; frame(50); save("w-cloudnight.png");
         tap(r.centerX(), r.centerY()); frame(600);
         assertTrue(act.panel.isOpen());
         save("forecast.png");
@@ -385,6 +392,14 @@ public class LauncherTest {
         assertNull(act.weather.report);
         assertNull(act.holo.weatherHint);
         assertFalse(new Prefs(act).weather);
+    }
+
+    @Test public void moonKnowsItsPhases() throws Exception {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm z", Locale.ROOT);
+        String[] fresh = {"2000-01-06 18:14 UTC", "2024-04-08 18:21 UTC", "2026-08-12 17:37 UTC"}, full = {"2025-03-14 06:55 UTC", "2026-12-24 01:28 UTC", "2025-09-07 18:09 UTC"};
+        for (String s : fresh) { double p = Moon.phase(f.parse(s).getTime()); assertTrue(s + " " + p, p < 1 || p > 359); assertEquals("Neumond", Moon.name(p)); assertEquals(0, Moon.lit(p)); }
+        for (String s : full) { double p = Moon.phase(f.parse(s).getTime()); assertEquals(s, 180, p, 1); assertEquals("Vollmond", Moon.name(p)); assertEquals(100, Moon.lit(p)); }
+        assertEquals("Vollmond", Moon.name(Moon.phase(f.parse("2026-12-24 20:00 UTC").getTime()))); assertEquals("Zunehmende Sichel", Moon.name(40)); assertEquals("Abnehmende Sichel", Moon.name(320));
     }
 
     @Test public void alarmChipOpensTheClock() throws Exception {

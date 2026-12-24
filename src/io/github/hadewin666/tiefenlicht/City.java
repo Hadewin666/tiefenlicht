@@ -549,6 +549,11 @@ final class City {
         return profile[profile.length - 1];
     }
 
+    /** Height that is free of the figure and its glow. */
+    float clear() {
+        return motif == FIR ? 1.84f : top + .03f;
+    }
+
     float height() {
         return top;
     }
