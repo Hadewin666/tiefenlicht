@@ -618,6 +618,8 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         if (r == null) return;
         panel.begin(r.place.isEmpty() ? "Wetter" : r.place, holo::release);
         panel.line("Jetzt  " + r.what, r.degrees);
+        double moon = Moon.phase(System.currentTimeMillis());
+        panel.line("Mond  " + Moon.name(moon), Moon.lit(moon) + " %");
         if (!r.hours.isEmpty()) panel.section("Nächste Stunden");
         for (Weather.Entry e : r.hours) panel.line(e.when + "  " + e.what, e.degrees);
         if (!r.days.isEmpty()) panel.section("Nächste Tage");
