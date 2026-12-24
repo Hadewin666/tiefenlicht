@@ -12,7 +12,7 @@ class Prefs {
     static final int MOTION_FULL = 0, MOTION_SAVE = 1, MOTION_OFF = 2;
 
     private final SharedPreferences sp;
-    boolean holoIcons, tilt, haptics, strip;
+    boolean holoIcons, tilt, haptics, strip, weather;
     int motion;
 
     Prefs(Context c) {
@@ -21,12 +21,13 @@ class Prefs {
         tilt = sp.getBoolean("tilt", true);
         haptics = sp.getBoolean("haptics", true);
         strip = sp.getBoolean("strip", true);
+        weather = sp.getBoolean("weather", true);
         motion = sp.getInt("motion", MOTION_FULL);
     }
 
     void save() {
         sp.edit().putBoolean("holoIcons", holoIcons).putBoolean("tilt", tilt)
-                .putBoolean("haptics", haptics).putBoolean("strip", strip).putInt("motion", motion).apply();
+                .putBoolean("haptics", haptics).putBoolean("strip", strip).putBoolean("weather", weather).putInt("motion", motion).apply();
     }
 
     /** Saved lines of the ring, see Slot, or null before the first start. */

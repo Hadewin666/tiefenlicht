@@ -290,6 +290,118 @@ public class LauncherTest {
         assertEquals(android.content.Intent.ACTION_VIEW, Shadows.shadowOf(act).getNextStartedActivity().getAction());
     }
 
+    /** Answers like the provider of Breezy Weather 6.2: packed JSON, unknown and default values left out. */
+    public static class FakeBreezy extends android.content.ContentProvider {
+        static String code = "rain";
+        static long age = 0;
+        static boolean empty;
+        @Override public boolean onCreate() { return true; }
+        static String half(String code, String text, double t, int rain) {
+            return "{\"weatherText\":\"" + text + "\",\"weatherCode\":\"" + code + "\",\"temperature\":{\"temperature\":{\"value\":" + t + ",\"unit\":\"c\"}},"
+                + "\"precipitationProbability\":{\"total\":{\"value\":" + rain + ".0,\"unit\":\"percent\"}}}";
+        }
+        static String json() {
+            long now = System.currentTimeMillis(), h = 3600_000L, hour = now / h * h;
+            StringBuilder b = new StringBuilder("{\"refreshTime\":" + (now - age) + ",\"current\":" + half(code, "Leichter Regen", 4.4, 0) + ",\"hourly\":[");
+            for (int i = -3; i < 30; i++) b.append(i > -3 ? "," : "").append("{\"date\":" + (hour + i * h) + (i > 3 ? ",\"isDaylight\":false" : "") + "," + half("cloudy", "Bedeckt", 7 - i, 10 * Math.max(0, i)).substring(1));
+            b.append("],\"daily\":[");
+            for (int i = -1; i < 9; i++) b.append(i > -1 ? "," : "").append("{\"date\":" + (now / (24 * h) * 24 * h - h + i * 24 * h) + ",\"day\":" + half("snow", "Schneefall", 2.6 - i, 70) + ",\"night\":" + half("clear", "Klar", -0.3 - i, 0) + "}");
+            return b.append("]}").toString();
+        }
+        @Override public android.database.Cursor query(android.net.Uri u, String[] p, String s, String[] a, String o) {
+            android.database.MatrixCursor c = new android.database.MatrixCursor(new String[]{"id", "latitude", "timezone", "custom_name", "city", "weather"});
+            if (u.getPath().equals("/locations")) {
+                if (!empty) c.addRow(new Object[]{"52.5&13.4&openmeteo", 52.5, "Europe/Berlin", null, "Musterstadt", null});
+            } else if (u.getPath().equals("/weather") && "id=52.5&13.4&openmeteo".equals(s)) {
+                try {
+                    ByteArrayOutputStream z = new ByteArrayOutputStream();
+                    try (OutputStream g = new java.util.zip.GZIPOutputStream(z)) { g.write((code == null ? "null" : json()).getBytes("UTF-8")); }
+                    c.addRow(new Object[]{"x", 52.5, "Europe/Berlin", null, "Musterstadt", z.toByteArray()});
+                } catch (IOException e) { throw new RuntimeException(e); }
+            }
+            return c;
+        }
+        @Override public String getType(android.net.Uri u) { return null; }
+        @Override public android.net.Uri insert(android.net.Uri u, android.content.ContentValues v) { return null; }
+        @Override public int delete(android.net.Uri u, String s, String[] a) { return 0; }
+        @Override public int update(android.net.Uri u, android.content.ContentValues v, String s, String[] a) { return 0; }
+    }
+
+    void weatherNow(String code) throws Exception {
+        FakeBreezy.code = code;
+        act.weather.load(true);
+        for (int i = 0; i < 10; i++) { Thread.sleep(20); frame(16); }
+    }
+
+    @Test public void cityShowsTheWeather() throws Exception {
+        assertNull("no hint without Breezy Weather", act.holo.weatherHint);
+        android.content.pm.PackageInfo breezy = new android.content.pm.PackageInfo();
+        breezy.packageName = Weather.APP;
+        breezy.applicationInfo = new android.content.pm.ApplicationInfo();
+        breezy.applicationInfo.packageName = Weather.APP; breezy.applicationInfo.enabled = true;
+        android.content.pm.PermissionInfo permission = new android.content.pm.PermissionInfo();
+        permission.name = Weather.PERMISSION; permission.packageName = Weather.APP;
+        breezy.permissions = new android.content.pm.PermissionInfo[]{permission};
+        Shadows.shadowOf(act.getPackageManager()).installPackage(breezy);
+        Robolectric.setupContentProvider(FakeBreezy.class, "org.breezyweather.provider.weather");
+        ctl.pause(); ctl.resume(); frame(1500);
+        assertEquals("Wetter zeigen", act.holo.weatherHint);
+        save("weather-ask.png");
+        java.lang.reflect.Field f = HoloView.class.getDeclaredField("weatherRect"); f.setAccessible(true);
+        RectF r = (RectF) f.get(act.holo);
+        tap(r.centerX(), r.centerY() + 20); frame(50);
+        assertEquals(Weather.PERMISSION, Shadows.shadowOf(act).getLastRequestedPermission().requestedPermissions[0]);
+        Shadows.shadowOf(act.getApplication()).grantPermissions(Weather.PERMISSION);
+        act.onRequestPermissionsResult(8, new String[]{Weather.PERMISSION}, new int[]{0});
+        weatherNow("rain");
+        assertEquals("4°", act.weather.report.degrees);
+        assertNull(act.holo.weatherHint);
+        for (String code : new String[]{"clear", "partly_cloudy", "cloudy", "rain", "snow", "sleet", "hail", "fog", "wind", "thunderstorm"}) {
+            weatherNow(code); frame(300); save("w-" + code + ".png");
+        }
+        act.weather.report.daylight = false;
+        act.weather.report.code = "clear"; frame(50); save("w-night.png");
+        tap(r.centerX(), r.centerY()); frame(600);
+        assertTrue(act.panel.isOpen());
+        save("forecast.png");
+        assertEquals(12, act.weather.report.hours.size());
+        assertEquals(7, act.weather.report.days.size());
+        assertEquals("Heute", act.weather.report.days.get(0).when);
+        assertEquals("3° / 0°", act.weather.report.days.get(0).degrees);
+        act.panel.close();
+        // An old measurement gives way to the forecast for this hour.
+        FakeBreezy.age = 3 * 3600_000L; weatherNow("rain");
+        assertEquals("7°", act.weather.report.degrees);
+        FakeBreezy.age = 0;
+        weatherNow(null); assertNull(act.weather.report);
+        FakeBreezy.empty = true; weatherNow("rain"); assertNull(act.weather.report);
+        FakeBreezy.empty = false; weatherNow("rain"); assertNotNull(act.weather.report);
+        sleepsWhenIdle();
+        // Saying no switches it off.
+        Shadows.shadowOf(act.getApplication()).denyPermissions(Weather.PERMISSION);
+        act.onRequestPermissionsResult(8, new String[]{Weather.PERMISSION}, new int[]{-1}); frame(50);
+        assertNull(act.weather.report);
+        assertNull(act.holo.weatherHint);
+        assertFalse(new Prefs(act).weather);
+    }
+
+    @Test public void alarmChipOpensTheClock() throws Exception {
+        String[] asked = act.getPackageManager().getPackageInfo(act.getPackageName(), 4096).requestedPermissions;
+        System.out.println("strip: permissions " + Arrays.toString(asked));
+        act.chip(Strip.ALARM);
+        assertEquals("android.intent.action.SHOW_ALARMS", Shadows.shadowOf(act).getNextStartedActivity().getAction());
+        // A clock that refuses is opened like any other app.
+        android.content.pm.ResolveInfo clock = new android.content.pm.ResolveInfo();
+        clock.activityInfo = new android.content.pm.ActivityInfo();
+        clock.activityInfo.packageName = "demo.app8"; clock.activityInfo.name = "Alarms";
+        clock.activityInfo.applicationInfo = new android.content.pm.ApplicationInfo();
+        clock.activityInfo.applicationInfo.packageName = "demo.app8";
+        Shadows.shadowOf(act.getPackageManager()).addResolveInfoForIntent(new android.content.Intent("android.intent.action.SET_ALARM"), clock);
+        Shadows.shadowOf(act.getApplication()).checkActivities(true);
+        launched = null; act.chip(Strip.ALARM);
+        assertEquals("Uhr", launched.label);
+    }
+
     @Test public void settingsOpenAndRingEdits() throws Exception {
         tap(KEY5, H - 63 - 58 * 2.625f); frame(500);
         assertTrue(act.panel.isOpen());

@@ -56,8 +56,9 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     EditText search;
     Controls controls;
     Strip strip;
+    Weather weather;
     final Keys keys = new Keys();
-    private static final int CALENDAR = 7;
+    private static final int CALENDAR = 7, WEATHER = 8;
     private Prefs prefs;
     private SensorManager sensors;
     private Sensor accelerometer;
@@ -85,6 +86,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
                     strip.loadEvent();
                 }
                 strip.tick();
+                if (prefs.weather) weather.load(false);
                 holo.invalidate();
             }
         }
@@ -132,7 +134,8 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         };
         controls = new Controls(this, redraw);
         strip = new Strip(this, redraw);
-        holo = new HoloView(this, prefs, controls, strip, keys, this);
+        weather = new Weather(this, redraw);
+        holo = new HoloView(this, prefs, controls, strip, weather, keys, this);
         root.addView(holo);
         search = buildSearch();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.BOTTOM);
@@ -239,6 +242,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         controls.refresh();
         strip.loadAlarm();
         strip.loadEvent();
+        showWeather(false);
     }
 
     @Override protected void onPause() {
@@ -252,6 +256,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         if (apps != null) {
             apps.stop();
             strip.stop();
+            weather.stop();
         }
         super.onDestroy();
     }
@@ -489,6 +494,14 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             prefs.save();
             holo.invalidate();
         });
+        if (weather.installed()) {
+            panel.row("Wetter über der Stadt", () -> prefs.weather ? "An" : "Aus", () -> {
+                prefs.weather = !prefs.weather;
+                prefs.save();
+                showWeather(true);
+                if (prefs.weather && !weather.mayRead()) weather();
+            });
+        }
         panel.row("Vibration", () -> prefs.haptics ? "An" : "Aus", () -> {
             prefs.haptics = !prefs.haptics;
             prefs.save();
@@ -514,11 +527,46 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     }
 
     private void open(Intent i) {
+        if (!tryOpen(i)) Toast.makeText(this, "Dafür ist keine App installiert", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean tryOpen(Intent i) {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
         } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, "Dafür ist keine App installiert", Toast.LENGTH_SHORT).show();
+            return false;
         }
+    }
+
+    // ---- Weather ------------------------------------------------------------------------
+
+    private void showWeather(boolean now) {
+        boolean ask = prefs.weather && !weather.mayRead() && weather.installed();
+        holo.weatherHint = ask ? "Wetter zeigen" : null;
+        if (prefs.weather) weather.load(now);
+        else weather.report = null;
+        holo.invalidate();
+    }
+
+    /** The forecast, or the way to get there. */
+    @Override public void weather() {
+        if (!weather.mayRead()) {
+            if (weather.shares()) requestPermissions(new String[]{Weather.PERMISSION}, WEATHER);
+            else Toast.makeText(this, "Dafür braucht es Breezy Weather ab Version 6.1", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Weather.Report r = weather.report;
+        if (r == null) return;
+        panel.begin(r.place.isEmpty() ? "Wetter" : r.place, holo::release);
+        panel.line("Jetzt  " + r.what, r.degrees);
+        if (!r.hours.isEmpty()) panel.section("Nächste Stunden");
+        for (Weather.Entry e : r.hours) panel.line(e.when + "  " + e.what, e.degrees);
+        if (!r.days.isEmpty()) panel.section("Nächste Tage");
+        for (Weather.Entry e : r.days) panel.line(e.when + "  " + e.what, e.degrees);
+        Intent app = getPackageManager().getLaunchIntentForPackage(Weather.APP);
+        if (app != null) panel.footer("Breezy Weather öffnen", () -> open(app));
+        panel.open(prefs.motion != Prefs.MOTION_OFF);
     }
 
     // ---- Scene callbacks ----------------------------------------------------------------
@@ -534,7 +582,13 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     }
 
     @Override public void clock() {
-        open(new Intent(AlarmClock.ACTION_SHOW_ALARMS));
+        Intent alarms = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+        if (tryOpen(alarms)) return;
+        // Some clocks keep their list to themselves, but they can still be opened.
+        AppItem app = apps.handler(alarms, apps.all);
+        if (app == null) app = apps.handler(new Intent(AlarmClock.ACTION_SET_ALARM), apps.all);
+        if (app != null) launch(app, new Rect(0, 0, holo.getWidth(), holo.getHeight()));
+        else Toast.makeText(this, "Keine Uhr-App gefunden", Toast.LENGTH_SHORT).show();
     }
 
     @Override public void chip(int kind) {
@@ -549,6 +603,14 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     @Override public void onRequestPermissionsResult(int code, String[] what, int[] result) {
         super.onRequestPermissionsResult(code, what, result);
+        if (code == WEATHER && weather != null && result.length > 0) {
+            if (result[0] != PackageManager.PERMISSION_GRANTED) {
+                prefs.weather = false;
+                prefs.save();
+                Toast.makeText(this, "Unter Anpassen lässt sich das Wetter wieder einschalten", Toast.LENGTH_LONG).show();
+            }
+            showWeather(true);
+        }
         if (code != CALENDAR || strip == null || result.length == 0) return;
         if (result[0] == PackageManager.PERMISSION_GRANTED) {
             strip.loadEvent();

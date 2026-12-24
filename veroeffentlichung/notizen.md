@@ -1,3 +1,4 @@
-- Fünf Tasten unten statt drei. Halte eine Taste, um sie mit einer App oder Funktion zu belegen.
-- Ordner lassen sich jetzt auch über das Menü anlegen und füllen: App halten, „Neuer Ordner …“.
-- Im geöffneten Ordner kannst du die Apps auswählen und den Ordner umbenennen.
+- Der Wecker unter der Uhr öffnet jetzt die Weckerliste. Bisher fehlte dafür eine Berechtigung.
+- Die Stadt zeigt das Wetter aus Breezy Weather (ab Version 6.1): Sonne, Mond, Wolken, Regen, Schnee, Nebel, Wind und Gewitter.
+- Temperatur antippen öffnet die Vorhersage für die nächsten Stunden und Tage.
+- Unter „Anpassen“ lässt sich das Wetter abschalten.
