@@ -167,6 +167,34 @@ public class LauncherTest {
         assertFalse(act.holo.archiveOpen());
     }
 
+    @Test public void chosenLetterStandsInTheMiddle() throws Exception {
+        act.holo.openArchive(true); frame(900);
+        java.lang.reflect.Field fl = HoloView.class.getDeclaredField("letters"), fp = HoloView.class.getDeclaredField("picked"), ft = HoloView.class.getDeclaredField("viewTop"), fb = HoloView.class.getDeclaredField("viewBottom");
+        for (java.lang.reflect.Field f : new java.lang.reflect.Field[]{fl, fp, ft, fb}) f.setAccessible(true);
+        List<String> letters = (List<String>) fl.get(act.holo);
+        float top = ft.getFloat(act.holo), bottom = fb.getFloat(act.holo), mid = (top + bottom) / 2, st = Math.min(22 * 2.625f, (bottom - top - 12 * 2.625f) / letters.size());
+        for (int i = 0; i < letters.size(); i++) {
+            float y = mid - st * letters.size() / 2 + st * (i + .5f);
+            down(W - 30, y); frame(60);
+            if (letters.get(i).equals("K")) save("rail-k.png");
+            up(W - 30, y); frame(700);
+            AppItem first = null;
+            for (AppItem a : act.apps.all) if (first == null && letters.get(i).equals(String.valueOf(a.section()))) first = a;
+            assertEquals(letters.get(i) + " " + first.label, mid, at(first.label)[1], 40);
+            assertEquals(letters.get(i), fp.get(act.holo));
+            if (i == 0) save("rail-first.png");
+        }
+        save("rail-last.png");
+        // Turned by hand, the drum rests at its real end again and the archive still closes.
+        swipe(300, 1200, 300, 1100, 6); frame(1500);
+        assertNull(fp.get(act.holo));
+        java.lang.reflect.Field fs = HoloView.class.getDeclaredField("scroll"); fs.setAccessible(true);
+        java.lang.reflect.Method mm = HoloView.class.getDeclaredMethod("scrollMax"); mm.setAccessible(true);
+        assertEquals((float) mm.invoke(act.holo), fs.getFloat(act.holo), 2);
+        act.onBackPressed(); frame(900);
+        assertFalse(act.holo.archiveOpen());
+    }
+
     void drag(float[] a, float bx, float by) {
         down(a[0], a[1]); frame(450);
         assertTrue(act.panel.isOpen());
