@@ -124,6 +124,8 @@ class HoloView extends View {
     private final float[] keyPress = new float[Keys.COUNT];
     private VelocityTracker velocity;
     private int railLetter = -1;
+    /** The letter chosen last, until the drum is turned by hand. Null if none. */
+    private String picked;
     private final List<String> letters = new ArrayList<>();
     private final Runnable longPress = this::onLongPress;
 
@@ -206,6 +208,7 @@ class HoloView extends View {
         this.emptyText = emptyText;
         letters.clear();
         railLetter = -1;
+        picked = null;
         if (!filtered) {
             for (AppItem a : items) {
                 String s = String.valueOf(a.section());
@@ -385,7 +388,7 @@ class HoloView extends View {
     }
 
     private String shorten(String s) {
-        return TextUtils.ellipsize(s, text, cellW - dp, TextUtils.TruncateAt.END).toString();
+        return TextUtils.ellipsize(s, text, cellW - 9 * dp, TextUtils.TruncateAt.END).toString();
     }
 
     private int rows() {
@@ -1332,7 +1335,7 @@ class HoloView extends View {
         float dist = drumR * 2.3f;
         drum.look(w / 2, mid + shift, dist, tiltY * .05f, tiltX * .06f);
 
-        label(c, filtered ? archive.size() + " gefunden" : "Alle Apps", w / 2, insetTop + 36 * dp, 17 * dp, alpha(ICE, a));
+        if (mode != RAIL) label(c, filtered ? archive.size() + " gefunden" : "Alle Apps", w / 2, insetTop + 36 * dp, 17 * dp, alpha(ICE, a));
         if (archive.isEmpty()) {
             label(c, emptyText, w / 2, mid, 15 * dp, alpha(0xA6DEDA, a));
             return;
@@ -1352,14 +1355,16 @@ class HoloView extends View {
             paint.setColor(alpha(DEEP, a * e * .55f));
             c.drawLine(x0, y0, drum.sx, drum.sy, paint);
         }
-        int current = -1;
+        // The letters follow the row in the middle.
+        int current = Math.max(0, Math.min(rows() - 1, Math.round(scroll / rowH))) * cols;
         for (int i = 0; i < archive.size(); i++) {
             float d = i / cols * rowH - scroll;
             if (d < -reach || d > reach) continue;
             AppItem app = archive.get(i);
             float e = edgeFade(d, reach) * a;
             if (e <= 0) continue;
-            if (current < 0 && d > -scrollMin() - rowH * .5f) current = i;
+            // While choosing, only the apps with this letter stay bright.
+            if (mode == RAIL && picked != null && !picked.equals(String.valueOf(app.section()))) e *= .35f;
             float th = d / drumR, sin = (float) Math.sin(th), cos = (float) Math.cos(th);
             float half = Math.min(cellW * .33f, 34 * dp);
             float lift = app.press * 22 * dp;
@@ -1394,7 +1399,7 @@ class HoloView extends View {
     }
 
     private void drawRail(Canvas c, float a, int current) {
-        String now = railLetter >= 0 ? letters.get(railLetter) : current >= 0 ? String.valueOf(archive.get(current).section()) : "";
+        String now = railLetter >= 0 ? letters.get(railLetter) : picked != null ? picked : String.valueOf(archive.get(current).section());
         float st = railStep(), size = Math.min(12 * dp, st * .8f);
         float top = (viewTop + viewBottom) / 2 - st * letters.size() / 2;
         for (int i = 0; i < letters.size(); i++) {
@@ -1404,9 +1409,10 @@ class HoloView extends View {
             label(c, letters.get(i), w - 15 * dp - near * 14 * dp, top + st * (i + .75f), size * (1 + near * .5f), alpha(on ? AMBER : 0x7CC7C5, a));
         }
         if (mode == RAIL && railLetter >= 0) {
-            flat.look(w - 96 * dp, Math.max(viewTop + 40 * dp, touchY), 420 * dp, 0, 0);
-            plateAt(c, flat, 0, 0, 0, 0, 1, .25f, -.1f, 32 * dp, 32 * dp, 10 * dp, null, a, 0, true);
-            label(c, now, flat.cx, flat.cy + 13 * dp, 36 * dp, alpha(ICE, a));
+            // In place of the title, where it covers no app.
+            flat.look(w / 2, insetTop + 28 * dp, 420 * dp, 0, 0);
+            plateAt(c, flat, 0, 0, 0, 0, 1, 0, -.1f, 25 * dp, 25 * dp, 8 * dp, null, a, 0, true);
+            label(c, now, flat.cx, flat.cy + 10 * dp, 28 * dp, alpha(ICE, a));
         }
     }
 
@@ -1575,8 +1581,9 @@ class HoloView extends View {
             case SCROLL: {
                 float d = prevY - y;
                 // Past the ends the drum gets heavy.
-                if (scroll + d < scrollMin() || scroll + d > scrollMax()) d *= .35f;
+                if (d < 0 && scroll + d < scrollMin() || d > 0 && scroll + d > scrollMax()) d *= .35f;
                 scroll += d;
+                picked = null;
                 break;
             }
             case RAIL:
@@ -1603,7 +1610,9 @@ class HoloView extends View {
         haptic(HapticFeedbackConstants.CLOCK_TICK);
         for (int k = 0; k < archive.size(); k++) {
             if (!letters.get(i).equals(String.valueOf(archive.get(k).section()))) continue;
-            scroll = clampScroll(k / cols * rowH + scrollMin());
+            // Always in the middle of the screen, even if the drum ends there. It swings back with the next turn.
+            scroll = k / cols * rowH;
+            picked = letters.get(i);
             return;
         }
     }

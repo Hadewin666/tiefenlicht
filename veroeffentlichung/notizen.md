@@ -1,3 +1,4 @@
-- Mehr Platz fürs Wetter: Der Ring sitzt tiefer, die Temperatur höher, und die Wolken schweben links und rechts neben dem Motiv.
-- Nachts steht der Mond in seiner echten Phase am Himmel, bei Wolken scheint er hindurch.
-- Die Vorhersage nennt die Mondphase und wie viel Prozent beleuchtet sind.
+- Alphabet in „Alle Apps“: Der gewählte Buchstabe steht jetzt immer in der Bildschirmmitte, auch A und Z.
+- Solange der Finger auf dem Alphabet liegt, leuchten nur die Apps mit diesem Buchstaben.
+- Beim Durchwischen markiert das Alphabet die Reihe in der Mitte.
+- Lange App-Namen stoßen nicht mehr aneinander.
