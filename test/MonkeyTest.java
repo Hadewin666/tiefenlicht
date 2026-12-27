@@ -9,6 +9,7 @@ import org.robolectric.annotation.Config;
 /** Random touching, typing, pausing and resizing on the oldest and newest Android at hand. */
 @Config(sdk = {28, 37})
 public class MonkeyTest extends LauncherTest {
+    @Test public void notebookMonkey() throws Exception { notebook(); act.panel.close(); frame(300); monkey(); }
     @Test public void monkey() throws Exception {
         Random r = new Random(7);
         for (int i = 0; i < 100; i++) {

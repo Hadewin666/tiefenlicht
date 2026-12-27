@@ -33,7 +33,9 @@ import java.util.function.Supplier;
 /** A glass sheet that swings up from the console: app menu and settings. */
 class HoloPanel extends FrameLayout {
     private final float dp = getResources().getDisplayMetrics().density;
-    private final Typeface strong;
+    private Typeface title, body;
+    /** Handwriting is small for its size. */
+    private float bodyScale;
     private final LinearLayout rows;
     private final LinearLayout sheet;
     private final ScrollView scroll;
@@ -42,7 +44,7 @@ class HoloPanel extends FrameLayout {
 
     HoloPanel(Context c) {
         super(c);
-        strong = Typeface.createFromAsset(c.getAssets(), "jura_semibold.ttf");
+        chooseFonts();
         setVisibility(GONE);
         setBackgroundColor(Tint.of(Tint.BACK, 0x99020B10));
         setOnClickListener(v -> close());
@@ -66,6 +68,13 @@ class HoloPanel extends FrameLayout {
         addView(sheet, lp);
     }
 
+    private void chooseFonts() {
+        boolean ink = Tint.ink();
+        title = ink ? Ink.gothic(getContext()) : Typeface.createFromAsset(getContext().getAssets(), "jura_semibold.ttf");
+        body = ink ? Ink.hand(getContext()) : title;
+        bodyScale = ink ? 1.55f : 1;
+    }
+
     private int px(float v) {
         return Math.round(v * dp);
     }
@@ -76,12 +85,13 @@ class HoloPanel extends FrameLayout {
 
     HoloPanel begin(String title, Runnable onClosed) {
         this.onClosed = onClosed;
+        chooseFonts();
         setBackgroundColor(Tint.of(Tint.BACK, 0x99020B10));
         sheet.setBackground(new Glass(dp));
         rows.removeAllViews();
         footer.removeAllViews();
         scroll.scrollTo(0, 0);
-        TextView t = textView(title, 21, Tint.of(0xFFD8FFFA));
+        TextView t = heading(title, 21, Tint.of(0xFFD8FFFA));
         t.setPadding(px(14), px(2), px(14), px(12));
         t.setMaxLines(2);
         rows.addView(t);
@@ -89,7 +99,7 @@ class HoloPanel extends FrameLayout {
     }
 
     HoloPanel section(String title) {
-        TextView t = textView(title, 13, Tint.of(0xFFFFB968));
+        TextView t = heading(title, 13, Tint.of(0xFFFFB968));
         t.setPadding(px(14), px(14), px(14), px(4));
         rows.addView(t);
         return this;
@@ -170,9 +180,9 @@ class HoloPanel extends FrameLayout {
     HoloPanel input(String value, Consumer<String> save) {
         EditText e = new EditText(getContext());
         e.setText(value);
-        e.setTextSize(18);
+        e.setTextSize(18 * bodyScale);
         e.setTextColor(Tint.of(0xFFD8FFFA));
-        e.setTypeface(strong);
+        e.setTypeface(body);
         e.setSingleLine(true);
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
         e.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -192,12 +202,19 @@ class HoloPanel extends FrameLayout {
         return row("Speichern", done);
     }
 
+    private TextView heading(String s, float sp, int color) {
+        TextView t = textView(s, sp, color);
+        t.setTypeface(title);
+        t.setTextSize(Tint.ink() ? sp * 1.3f : sp);
+        return t;
+    }
+
     private TextView textView(String s, float sp, int color) {
         TextView t = new TextView(getContext());
         t.setText(s);
-        t.setTextSize(sp);
+        t.setTextSize(sp * bodyScale);
         t.setTextColor(color);
-        t.setTypeface(strong);
+        t.setTypeface(body);
         t.setEllipsize(TextUtils.TruncateAt.END);
         return t;
     }
@@ -254,6 +271,14 @@ class HoloPanel extends FrameLayout {
             float l = b.left + i, t = b.top + i, r = b.right - i, u = b.bottom - i;
             a = Math.min(a, b.height() * .4f);
             path.rewind();
+            if (Tint.ink()) {
+                // The black cover of the notebook
+                path.addRoundRect(l, t, r, u, s, s, Path.Direction.CW);
+                float in = 5 * dp;
+                path.addRoundRect(l + in, t + in, r - in, u - in, s * .7f, s * .7f, Path.Direction.CW);
+                fill = new LinearGradient(b.left, b.top, b.left, b.bottom, 0xF81B191C, 0xF80B0A0C, Shader.TileMode.CLAMP);
+                return;
+            }
             path.moveTo(l + a, t);
             path.lineTo(r - s, t);
             path.lineTo(r, t + s);
@@ -273,7 +298,7 @@ class HoloPanel extends FrameLayout {
             c.drawPath(path, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(1.6f * dp);
+            p.setStrokeWidth((Tint.ink() ? 1 : 1.6f) * dp);
             p.setColor(Tint.of(0xFFC98A58));
             c.drawPath(path, p);
         }

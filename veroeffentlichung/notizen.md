@@ -1,3 +1,4 @@
-- Mehr Platz fürs Wetter: Der Ring sitzt tiefer, die Temperatur höher, und die Wolken schweben links und rechts neben dem Motiv.
-- Nachts steht der Mond in seiner echten Phase am Himmel, bei Wolken scheint er hindurch.
-- Die Vorhersage nennt die Mondphase und wie viel Prozent beleuchtet sind.
+- Neuer Stil „Notizbuch“: freie Fläche halten und oben auf „Stil“ tippen. Der bisherige Stil samt Farben und Motiv bleibt erhalten, ein zweites Tippen bringt ihn zurück.
+- In der Mitte liegt ein offenes Notizbuch, beim Drehen der Kette blättert eine Seite um.
+- Der Apfel darüber zeigt den Akku: Je leerer, desto mehr ist abgebissen.
+- „Alle Apps“ ist in diesem Stil eine Heftseite mit einer App je Zeile.

@@ -1,8 +1,8 @@
 # Tiefenlicht
 
-Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 140 KB.
+Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken, kein Internetzugriff, rund 240 KB.
 
-<img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230">
+<img src="bilder/home.png" width="230"> <img src="bilder/towers.png" width="230"> <img src="bilder/folder.png" width="230"> <img src="bilder/notizbuch.png" width="230">
 
 ## Bedienung
 
@@ -18,9 +18,11 @@ Ein sparsamer Android-Launcher in 3D-Holo-Optik. Reines Java, keine Bibliotheken
 | Temperatur über der Stadt antippen | Wettervorhersage |
 | Hochwischen | Alle Apps und Suche |
 | Bei der Uhr nach unten ziehen | Benachrichtigungen |
-| Freie Fläche halten | Einstellungen, dort auch Farbe und Motiv der Mitte |
+| Freie Fläche halten | Einstellungen, dort auch der Stil (Hologramm oder Notizbuch), Farbe und Motiv der Mitte |
 
 Der Turm in der Mitte der Stadt leuchtet bis zum Akkustand. Unter der Uhr stehen der nächste Termin und der nächste Wecker.
+
+Im Stil „Notizbuch“ liegt statt der Stadt ein offenes Buch in einer Kette, und ein Apfel zeigt den Akku: Je leerer, desto mehr ist abgebissen.
 
 Über der Stadt zeigt sich das Wetter aus [Breezy Weather](https://github.com/breezy-weather/breezy-weather) (ab 6.1). Tiefenlicht liest es von dieser App und geht selbst nicht ins Internet.
 
@@ -47,4 +49,4 @@ Eine neue Version kommt als Pull Request, der die signierte APK, `version.txt` u
 
 ## Schrift
 
-[Jura](https://github.com/google/fonts/tree/main/ofl/jura), SIL Open Font License, siehe `assets/jura_OFL.txt`.
+[Jura](https://github.com/google/fonts/tree/main/ofl/jura), SIL Open Font License, siehe `assets/jura_OFL.txt`. Im Stil „Notizbuch“ [Pirata One](https://github.com/google/fonts/tree/main/ofl/pirataone) und [Reenie Beanie](https://github.com/google/fonts/tree/main/ofl/reeniebeanie), unverändert und unter derselben Lizenz.

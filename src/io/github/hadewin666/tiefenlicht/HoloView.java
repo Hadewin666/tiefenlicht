@@ -71,7 +71,11 @@ class HoloView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final Typeface light, strong;
+    private Typeface light, strong;
+    /** The notebook look, or null for the city of light. */
+    private Ink ink;
+    /** The gothic letters are small for their size. */
+    private float big = 1;
     private final float dp;
     private final int slop;
     private final OverScroller scroller;
@@ -96,7 +100,7 @@ class HoloView extends View {
     // Motion
     private long lastFrame, awakeUntil;
     private boolean awakeTold, calm;
-    private float yaw, yawVel, yawTarget;
+    private float yaw, yawVel, yawTarget, yawBefore;
     private boolean settling;
     private int lastTick;
     private float open, openTarget;
@@ -124,6 +128,8 @@ class HoloView extends View {
     private final float[] keyPress = new float[Keys.COUNT];
     private VelocityTracker velocity;
     private int railLetter = -1;
+    /** The letter chosen last, until the drum is turned by hand. Null if none. */
+    private String picked;
     private final List<String> letters = new ArrayList<>();
     private final Runnable longPress = this::onLongPress;
 
@@ -134,13 +140,13 @@ class HoloView extends View {
 
     // Shared drawing objects
     private final Path plate = new Path(), work = new Path(), deco = new Path();
-    private final Matrix matrix = new Matrix();
+    private final Matrix matrix = new Matrix(), page = new Matrix();
     private static final float[] SQUARE = {-1, -1, 1, -1, 1, 1, -1, 1};
-    private final float[] quad = new float[8];
+    private final float[] quad = new float[8], bend = new float[8];
     private final RectF rect = new RectF(), clockRect = new RectF(), weatherRect = new RectF(), titleRect = new RectF();
     private final RectF[] chips = {new RectF(), new RectF(), new RectF()};
     private final RectF mini = new RectF();
-    private static final RectF ICON = new RectF(-.74f, -.74f, .74f, .74f);
+    private static final RectF ICON = new RectF(-.74f, -.74f, .74f, .74f), LOWER = new RectF(-.60f, -.44f, .60f, .76f);
     private Shader glass, glassHot, glow, water, beam;
     private final Integer[] order = new Integer[Apps.RING_MAX];
     private final float[] lamp = new float[36 * 4];
@@ -156,8 +162,6 @@ class HoloView extends View {
         dp = getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         scroller = new OverScroller(c);
-        light = Typeface.createFromAsset(c.getAssets(), "jura_light.ttf");
-        strong = Typeface.createFromAsset(c.getAssets(), "jura_semibold.ttf");
         for (int i = 0; i < hitRect.length; i++) hitRect[i] = new RectF();
         float a = .36f, b = .12f;
         plate.moveTo(-1 + a, -1);
@@ -174,11 +178,22 @@ class HoloView extends View {
 
     /** Takes over colours and motif from the settings. */
     void restyle() {
-        Tint.choose(prefs.colours);
+        boolean book = prefs.style == Prefs.BOOK;
+        if (light == null || book != (ink != null)) {
+            ink = book ? new Ink(dp) : null;
+            big = book ? 1.28f : 1;
+            light = book ? Ink.gothic(getContext()) : Typeface.createFromAsset(getContext().getAssets(), "jura_light.ttf");
+            strong = book ? light : Typeface.createFromAsset(getContext().getAssets(), "jura_semibold.ttf");
+            // The list and the grid have different lengths.
+            scroller.forceFinished(true);
+            scroll = 0;
+            picked = null;
+        }
+        Tint.choose(prefs.colours, book);
         if (city == null || city.motif != prefs.motif) city = new City(prefs.motif);
-        glass = new LinearGradient(-1, -1, 1, 1, Tint.all(Tint.SIGNS, 0xB82A8E9A, 0x66124C58, 0x99134650), new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
-        glassHot = new LinearGradient(-1, -1, 1, 1, new int[]{0xCCB97A3C, 0x885A3A20, 0xAA7A4E28}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
-        glow = new RadialGradient(0, 0, 1, Tint.all(Tint.SIGNS, 0xFF6FE7E0, 0x553AA9A8, 0x00124C58), new float[]{0, .4f, 1}, Shader.TileMode.CLAMP);
+        glass = book ? ink.plate : new LinearGradient(-1, -1, 1, 1, Tint.all(Tint.SIGNS, 0xB82A8E9A, 0x66124C58, 0x99134650), new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
+        glassHot = book ? ink.plateHot : new LinearGradient(-1, -1, 1, 1, new int[]{0xCCB97A3C, 0x885A3A20, 0xAA7A4E28}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP);
+        glow = book ? ink.glow : new RadialGradient(0, 0, 1, Tint.all(Tint.SIGNS, 0xFF6FE7E0, 0x553AA9A8, 0x00124C58), new float[]{0, .4f, 1}, Shader.TileMode.CLAMP);
         layoutScene();
         poke();
     }
@@ -206,6 +221,7 @@ class HoloView extends View {
         this.emptyText = emptyText;
         letters.clear();
         railLetter = -1;
+        picked = null;
         if (!filtered) {
             for (AppItem a : items) {
                 String s = String.valueOf(a.section());
@@ -345,12 +361,22 @@ class HoloView extends View {
         cellW = (w - 46 * dp) / cols;
         rowH = Math.min(cellW * 1.22f, 118 * dp);
         viewTop = insetTop + 58 * dp;
+        if (ink != null) {
+            // One app per line of the page
+            cols = 1;
+            rowH = 52 * dp;
+            viewTop = insetTop + 80 * dp;
+        }
         viewBottom = h - insetBottom - 76 * dp;
         drumR = h * .62f;
         scroll = clampScroll(scroll == 0 ? scrollMin() : scroll);
         water = new RadialGradient(homeX, homeY, h * .62f,
                 Tint.all(Tint.BACK, 0xFF0D3F4B, 0xFF06212A, 0xFF020B10), new float[]{0, .45f, 1}, Shader.TileMode.CLAMP);
         beam = new LinearGradient(0, homeY, 0, keyY(), Tint.all(Tint.FIGURE, 0x003AA9A8, 0x4450C8C4), null, Shader.TileMode.CLAMP);
+        if (ink != null) {
+            water = new RadialGradient(homeX, homeY, h * .66f, new int[]{0xFF33292A, 0xFF161315, 0xFF050506}, new float[]{0, .4f, 1}, Shader.TileMode.CLAMP);
+            beam = new LinearGradient(0, homeY, 0, keyY(), 0x55BE141A, 0x08BE141A, Shader.TileMode.CLAMP);
+        }
         buildDeco();
         shortenLabels();
     }
@@ -362,6 +388,10 @@ class HoloView extends View {
     /** Stepped window tracery behind the scene. */
     private void buildDeco() {
         deco.rewind();
+        if (ink != null) {
+            ink.windows(deco, homeX, insetTop + 12 * dp, homeY + ringR * .4f, w * .44f);
+            return;
+        }
         float top = insetTop + 18 * dp, s = unit / 10;
         for (int side = -1; side <= 1; side += 2) {
             for (int k = 0; k < 4; k++) {
@@ -379,13 +409,13 @@ class HoloView extends View {
 
     private void shortenLabels() {
         if (cellW == 0) return;
-        text.setTypeface(strong);
-        text.setTextSize(11.5f * dp);
+        text.setTypeface(ink != null ? Ink.hand(getContext()) : strong);
+        text.setTextSize((ink != null ? 29 : 11.5f) * dp);
         for (AppItem a : archive) a.shortLabel = shorten(a.label);
     }
 
     private String shorten(String s) {
-        return TextUtils.ellipsize(s, text, cellW - dp, TextUtils.TruncateAt.END).toString();
+        return TextUtils.ellipsize(s, text, ink != null ? w - 170 * dp : cellW - 9 * dp, TextUtils.TruncateAt.END).toString();
     }
 
     private int rows() {
@@ -445,6 +475,10 @@ class HoloView extends View {
                 settling = false;
             }
             moving = true;
+        }
+        if (ink != null && !calm) {
+            if (dt > 0) moving |= ink.blow(dt, (yaw - yawBefore) / dt);
+            yawBefore = yaw;
         }
         int tick = Math.round(yaw / step());
         if (tick != lastTick) {
@@ -537,7 +571,7 @@ class HoloView extends View {
     }
 
     private void drawWater(Canvas c) {
-        c.drawColor(Tint.of(Tint.BACK, 0xFF020B10));
+        c.drawColor(ink != null ? 0xFF050506 : Tint.of(Tint.BACK, 0xFF020B10));
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFFFFFFFF);
         paint.setShader(water);
@@ -545,7 +579,7 @@ class HoloView extends View {
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp);
-        paint.setColor(raw(Tint.of(Tint.BACK, 0xFF4FB4B8), .13f * (1 - .6f * open)));
+        paint.setColor(raw(ink != null ? Ink.IVORY : Tint.of(Tint.BACK, 0xFF4FB4B8), (ink != null ? .09f : .13f) * (1 - .6f * open)));
         c.save();
         c.translate(-tiltX * 7 * dp, tiltY * 5 * dp);
         c.drawPath(deco, paint);
@@ -581,9 +615,10 @@ class HoloView extends View {
         paint.setShader(null);
         glowAt(c, homeX, y, ringR * 1.5f, ringR * .75f, .30f * fade * grow);
 
-        drawBand(c, false, fade);
+        if (ink != null) ink.chain(c, space, paint, false, ringR, yaw, fade);
+        else drawBand(c, false, fade);
         Tint.use(Tint.FIGURE);
-        drawBattery(c, fade * grow);
+        if (ink == null) drawBattery(c, fade * grow);
         Tint.use(Tint.SIGNS);
 
         int n = Math.min(ring.size(), order.length);
@@ -606,20 +641,17 @@ class HoloView extends View {
         Weather.Report sees = prefs.weather ? weather.report : null;
         if (sees != null) sky.draw(c, space, paint, false, sees.code, sees.daylight, size, air, fade * grow, dp);
         Tint.use(Tint.FIGURE);
-        city.draw(c, space, paint, size, yaw * .5f + ambient, grow, fade, charge, controls.level, air, dp);
+        if (ink != null) drawBook(c, size, fade, grow);
+        else city.draw(c, space, paint, size, yaw * .5f + ambient, grow, fade, charge, controls.level, air, dp);
         Tint.use(Tint.SIGNS);
         if (sees != null) sky.draw(c, space, paint, true, sees.code, sees.daylight, size, air, fade * grow, dp);
         drawWeather(c, sees, size, fade * grow);
         Tint.use(Tint.FIGURE);
-        if (battery >= 0 && boot == 1) drawCharge(c, size, charge, fade);
-        if (boot < 1) scanRing(c, size, city.height() * grow, .9f * fade);
-        else if (!calm && SystemClock.uptimeMillis() < awakeUntil) {
-            float life = Math.min(1, (awakeUntil - SystemClock.uptimeMillis()) / (float) FADE_MS);
-            float t = scan % 1;
-            scanRing(c, size, t * city.height(), .55f * (float) Math.sin(Math.PI * t) * life * fade);
-        }
+        if (ink == null && battery >= 0 && boot == 1) drawCharge(c, size, charge, fade);
+        if (ink == null) scan(c, size, grow, fade);
         Tint.use(Tint.SIGNS);
-        drawBand(c, true, fade);
+        if (ink != null) ink.chain(c, space, paint, true, ringR, yaw, fade);
+        else drawBand(c, true, fade);
         if (ripple < 1) drawRipple(c, fade);
         for (; k < n; k++) {
             drawSlot(c, order[k], fade, grow);
@@ -629,6 +661,28 @@ class HoloView extends View {
             drawDragged(c, (Slot) pressed);
         }
         drawFrontLabel(c, fade, y);
+    }
+
+    /** The notebook inside the chain and the apple above it. A page turns with every place of the ring. */
+    private void drawBook(Canvas c, float size, float fade, float grow) {
+        float leaf = yaw / step();
+        leaf = 1 - (leaf - (float) Math.floor(leaf));
+        ink.book(c, space, paint, size, .22f * (float) Math.sin(yaw) + .05f * (float) Math.sin(ambient * 6), leaf, fade * grow);
+        space.project(0, 0, 0);
+        float r = ringR * .235f, bottom = space.sy, bob = (float) Math.sin(air * 1.3f) * 2.5f * dp;
+        float x = homeX - tiltX * 6 * dp, y = appleY() - (1 - grow) * 60 * dp + bob;
+        ink.ray(c, paint, homeX, y + r * .8f, r * .95f, bottom, r * .42f, fade * grow);
+        ink.apple(c, paint, x, y, r, battery < 0 ? 100 : battery, tiltX * 9 + 2 * (float) Math.sin(air * .9f), fade * grow);
+        if (battery < 0) return;
+        text.setTypeface(strong);
+        text.setTextAlign(Paint.Align.LEFT);
+        text.setTextSize(16.5f * dp);
+        text.setColor(raw(battery <= 15 ? Ink.EMBER : Ink.IVORY, fade * grow));
+        c.drawText(Ink.digits(battery + " %"), x + r * 1.28f, y + r * .2f, text);
+    }
+
+    private float appleY() {
+        return homeY - ringR * 1.06f;
     }
 
     private float slotDepth(int i) {
@@ -739,6 +793,16 @@ class HoloView extends View {
         }
     }
 
+    /** A ring of light runs up the city, once at the start and then now and then. */
+    private void scan(Canvas c, float size, float grow, float fade) {
+        if (boot < 1) scanRing(c, size, city.height() * grow, .9f * fade);
+        else if (!calm && SystemClock.uptimeMillis() < awakeUntil) {
+            float life = Math.min(1, (awakeUntil - SystemClock.uptimeMillis()) / (float) FADE_MS);
+            float t = scan % 1;
+            scanRing(c, size, t * city.height(), .55f * (float) Math.sin(Math.PI * t) * life * fade);
+        }
+    }
+
     private void scanRing(Canvas c, float size, float height, float a) {
         float r = size * Math.max(.08f, .95f - height * .62f);
         circle(c, r, height * size, 0, 24, dp * 1.4f, alpha(ICE, a));
@@ -783,22 +847,27 @@ class HoloView extends View {
     private void drawWeather(Canvas c, Weather.Report r, float size, float fade) {
         weatherRect.setEmpty();
         if (r == null && weatherHint == null) return;
-        space.project(0, size * city.clear(), 0);
+        float above;
+        if (ink != null) above = appleY() - ringR * .235f * 1.3f;
+        else {
+            space.project(0, size * city.clear(), 0);
+            above = space.sy;
+        }
         // In the middle between the strip and the figure. Without the strip, just above the figure.
         float free = prefs.strip ? chips[Strip.EVENT].bottom : clockRect.bottom;
-        float x = homeX, y = Math.max(Math.max((free + space.sy) / 2, space.sy - 58 * dp) + 3 * dp, free + 30 * dp), half = 84 * dp;
+        float x = homeX, y = Math.max(Math.max((free + above) / 2, above - 58 * dp) + 3 * dp, free + 30 * dp), half = 84 * dp;
         weatherRect.set(x - half, y - 32 * dp, x + half, y + 28 * dp);
         if (r != null) {
             text.setTypeface(light);
             text.setTextAlign(Paint.Align.CENTER);
-            text.setTextSize(34 * dp);
+            text.setTextSize((ink != null ? 38 : 34) * dp);
             for (int l = 1; l >= 0; l--) {
                 text.setColor(alpha(l == 0 ? ICE : 0x2F8C96, fade * (l == 0 ? 1 : .8f)));
-                c.drawText(r.degrees, x - tiltX * l * 3 * dp + 4 * dp, y + l * 1.4f * dp, text);
+                c.drawText(ink != null ? Ink.digits(r.degrees) : r.degrees, x - tiltX * l * 3 * dp + 4 * dp, y + l * 1.4f * dp, text);
             }
         }
         text.setTypeface(strong);
-        text.setTextSize(12 * dp);
+        text.setTextSize(12 * dp * big);
         String s = r != null ? r.what : weatherHint;
         label(c, TextUtils.ellipsize(s, text, 2 * half, TextUtils.TruncateAt.END).toString(), x, y + 18 * dp, 12 * dp, alpha(r != null ? 0xA6DEDA : AMBER, fade));
     }
@@ -846,8 +915,8 @@ class HoloView extends View {
             leanX = clamp1((touchX - space.sx) / s) * .35f * app.press;
             leanY += clamp1((touchY - space.sy) / s) * .30f * app.press;
         }
-        plateAt(c, space, x, y, z, bs, bc, leanX, leanY, half, half, half * .30f, iconOf(app),
-                fade * in * (.42f + .58f * near), app.press, true);
+        plateAt(c, space, x, y, z, bs, bc, leanX, leanY, half, ink != null ? half * 1.14f : half, half * .30f, iconOf(app),
+                fade * in * (.42f + .58f * near), ink != null ? Math.max(app.press, Math.max(0, near * 12 - 11)) : app.press, true);
         if (app.isFolder()) drawMinis(c, app, fade * in * (.42f + .58f * near));
         remember(app);
     }
@@ -859,6 +928,11 @@ class HoloView extends View {
         bitmapPaint.setAlpha(Math.round(255 * a));
         for (int k = 0; k < Math.min(4, s.apps.size()); k++) {
             float x = k % 2 == 0 ? -.40f : .40f, y = k < 2 ? -.38f : .42f, half = .32f;
+            if (ink != null) {
+                x *= .85f;
+                y = k < 2 ? -.20f : .48f;
+                half = .29f;
+            }
             mini.set(x - half, y - half, x + half, y + half);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(alpha(0x021217, a * .55f));
@@ -906,6 +980,7 @@ class HoloView extends View {
             corner(s, 4, ox + rx * hw - ux * hh, oy - uy * hh, oz + rz * hw - uz * hh);
             corner(s, 6, ox - rx * hw - ux * hh, oy - uy * hh, oz - rz * hw - uz * hh);
             if (!matrix.setPolyToPoly(SQUARE, 0, quad, 0, 4)) return;
+            Path plate = ink != null ? ink.arch : this.plate;
             c.save();
             c.concat(matrix);
             if (l > 0) {
@@ -928,17 +1003,27 @@ class HoloView extends View {
                 paint.setShader(null);
                 if (icon != null) {
                     bitmapPaint.setAlpha(Math.round(255 * a));
-                    c.drawBitmap(icon, null, ICON, bitmapPaint);
+                    c.drawBitmap(icon, null, ink != null ? LOWER : ICON, bitmapPaint);
+                    if (ink != null && hot > 0 && prefs.holoIcons) {
+                        bitmapPaint.setColorFilter(ink.red);
+                        bitmapPaint.setAlpha(Math.round(255 * a * hot));
+                        c.drawBitmap(icon, null, LOWER, bitmapPaint);
+                        bitmapPaint.setColorFilter(null);
+                    }
                 }
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(.05f);
-                paint.setColor(alpha(hot > .5f ? AMBER : COPPER, a));
+                paint.setColor(ink != null ? raw(0xC9C5BF, a) : alpha(hot > .5f ? AMBER : COPPER, a));
                 c.drawPath(plate, paint);
                 // Light catching the upper edge
-                paint.setStrokeWidth(.03f);
-                paint.setColor(alpha(ICE, a * .75f));
-                c.drawLine(-.60f, -.93f, .84f, -.93f, paint);
-                c.drawLine(-.93f, -.60f, -.93f, .10f, paint);
+                paint.setStrokeWidth(ink != null ? .018f : .03f);
+                paint.setColor(alpha(ICE, a * (ink != null ? .4f : .75f)));
+                if (ink != null) {
+                    c.drawPath(ink.inner, paint);
+                } else {
+                    c.drawLine(-.60f, -.93f, .84f, -.93f, paint);
+                    c.drawLine(-.93f, -.60f, -.93f, .10f, paint);
+                }
             }
             c.restore();
         }
@@ -960,7 +1045,7 @@ class HoloView extends View {
     private void label(Canvas c, String s, float x, float y, float size, int color) {
         text.setTypeface(strong);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(size);
+        text.setTextSize(size * big);
         text.setColor(color);
         c.drawText(s, x, y, text);
     }
@@ -969,8 +1054,10 @@ class HoloView extends View {
         Date now = new Date();
         boolean h24 = DateFormat.is24HourFormat(getContext());
         String time = DateFormat.format(h24 ? "HH:mm" : "h:mm", now).toString();
+        if (ink != null) time = Ink.digits(time);
         String date = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString();
-        float size = Math.min(unit * .235f, 104 * dp);
+        if (ink != null) date = Ink.digits(date);
+        float size = Math.min(unit * (ink != null ? .29f : .235f), 104 * dp);
         float base = insetTop + (clockY - unit * .56f - insetTop) * .34f + size * .36f;
         base = Math.max(base, insetTop + size * .95f);
         text.setTypeface(light);
@@ -978,8 +1065,8 @@ class HoloView extends View {
         text.setTextSize(size);
         // Three layers at different depths make the digits float.
         for (int l = 2; l >= 0; l--) {
-            float ox = -tiltX * l * 3.2f * dp, oy = (tiltY * 3.2f + 1.1f) * l * dp;
-            text.setColor(l == 0 ? alpha(ICE, fade) : alpha(l == 1 ? 0x2F8C96 : 0x174B56, fade * .8f));
+            float ox = -tiltX * l * 3.2f * dp, oy = (tiltY * 3.2f + (ink != null ? 1.8f : 1.1f)) * l * dp;
+            text.setColor(l == 0 ? alpha(ICE, fade) : ink != null ? raw(l == 1 ? Ink.BLOOD : 0x4A0A0D, fade) : alpha(l == 1 ? 0x2F8C96 : 0x174B56, fade * .8f));
             c.drawText(time, homeX + ox, base + oy, text);
         }
         float half = text.measureText(time) / 2;
@@ -1007,6 +1094,16 @@ class HoloView extends View {
     private void chip(Canvas c, int i, float x, float y, float cw, String caption, String value, float fade) {
         float ch = 46 * dp, a = 10 * dp, s = 3 * dp;
         chips[i].set(x, y, x + cw, y + ch);
+        if (ink != null) {
+            c.save();
+            c.translate(-tiltX * 2 * dp, tiltY * 1.5f * dp);
+            ink.slip(c, paint, x, y, cw, ch, fade);
+            text.setTextAlign(Paint.Align.LEFT);
+            note(c, Ink.digits(caption), strong, 14.5f * dp, x + 11 * dp, y + 17 * dp, cw - 16 * dp, raw(Ink.BLOOD, fade));
+            note(c, value, Ink.hand(getContext()), 23 * dp, x + 11 * dp, y + 37 * dp, cw - 16 * dp, raw(Ink.INK, fade));
+            c.restore();
+            return;
+        }
         c.save();
         c.translate(-tiltX * 2 * dp, tiltY * 1.5f * dp);
         for (int l = 1; l >= 0; l--) {
@@ -1040,6 +1137,13 @@ class HoloView extends View {
         c.restore();
     }
 
+    private void note(Canvas c, String s, Typeface face, float size, float x, float y, float room, int color) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        text.setColor(color);
+        c.drawText(TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString(), x, y, text);
+    }
+
     // ---- Towers -------------------------------------------------------------------------
 
     private float towerX(int i) {
@@ -1070,7 +1174,8 @@ class HoloView extends View {
             // Empty glass, then the light inside it
             walls(c, r, 0, tall, alpha(0x124C58, fade * .30f), alpha(0x3C8F98, fade * .55f), 1);
             float level = tall * (ok ? v : 0);
-            if (level > 0) walls(c, r, 0, level, alpha(held ? 0xC98A3A : 0x3FB9B6, fade * .50f), alpha(held ? AMBER : AQUA, fade), 1.6f);
+            if (level > 0 && ink != null) walls(c, r, 0, level, raw(Ink.RED, fade * (held ? .75f : .50f)), raw(Ink.EMBER, fade * (held ? 1 : .8f)), 1.6f);
+            else if (level > 0) walls(c, r, 0, level, alpha(held ? 0xC98A3A : 0x3FB9B6, fade * .50f), alpha(held ? AMBER : AQUA, fade), 1.6f);
             for (int q = 1; q < 4; q++) {
                 hexagon(flat, r * 1.0f, tall * q / 4);
                 stroke(c, .8f, alpha(0x3C8F98, fade * .45f));
@@ -1083,7 +1188,7 @@ class HoloView extends View {
             stroke(c, 1.2f, alpha(AQUA, fade * .7f));
             float shown = fade * Math.max(0, deck * 2 - 1);
             flat.project(0, tall, 0);
-            label(c, ok ? Math.round(v * 100) + " %" : "Erlauben", x, flat.sy - 14 * dp, 14 * dp, alpha(held || !ok ? AMBER : ICE, shown));
+            label(c, !ok ? "Erlauben" : ink != null ? Ink.digits(Math.round(v * 100) + " %") : Math.round(v * 100) + " %", x, flat.sy - 14 * dp, 14 * dp, alpha(held || !ok ? AMBER : ICE, shown));
             label(c, Controls.NAMES[i], x, y + r * 1.4f + 22 * dp, 13 * dp, alpha(0xA6DEDA, shown));
         }
     }
@@ -1174,11 +1279,15 @@ class HoloView extends View {
             rect.inset(-(cell - rect.width()) / 2, -6 * dp);
             rect.bottom += 16 * dp;
             if (folderTarget == 1) remember(app);
-            if (app.shortLabel != null) label(c, app.shortLabel, x, y + s + 20 * dp, 12 * dp, alpha(ICE, soft));
+            if (ink != null) {
+                text.setTypeface(strong);
+                text.setTextSize(12 * dp * big);
+                label(c, TextUtils.ellipsize(app.label, text, cell - 8 * dp, TextUtils.TruncateAt.END).toString(), x, y + s + 20 * dp, 12 * dp, alpha(ICE, soft));
+            } else if (app.shortLabel != null) label(c, app.shortLabel, x, y + s + 20 * dp, 12 * dp, alpha(ICE, soft));
         }
         float ty = top - half - 64 * dp;
         text.setTypeface(strong);
-        text.setTextSize(22 * dp);
+        text.setTextSize(22 * dp * big);
         String name = folder.isFolder() ? TextUtils.ellipsize(folder.name, text, w * .8f, TextUtils.TruncateAt.END).toString() : "";
         titleRect.set(homeX - w * .4f, ty - 28 * dp, homeX + w * .4f, ty + 40 * dp);
         label(c, name, homeX, ty, 22 * dp, alpha(ICE, soft));
@@ -1197,7 +1306,7 @@ class HoloView extends View {
         float off = Math.abs(yaw / step() - Math.round(yaw / step()));
         String s = ring.get(i).label();
         text.setTypeface(strong);
-        text.setTextSize(19 * dp);
+        text.setTextSize(19 * dp * big);
         s = TextUtils.ellipsize(s, text, w * .8f, TextUtils.TruncateAt.END).toString();
         label(c, s, homeX, at, 19 * dp, alpha(ICE, fade * (1 - 1.9f * off)));
     }
@@ -1213,31 +1322,33 @@ class HoloView extends View {
         boolean tools = deck > .5f;
         int n = keyCount();
         text.setTypeface(strong);
+        if (ink != null) ink.feathers(c, paint, !prefs.weather || weather.report == null, w, homeY, ringR, tiltX, all * (1 - deck));
         for (int i = 0; i < n; i++) {
             boolean middle = i == n / 2;
             float hw = (middle ? 34 : tools ? 28 : 25) * dp, hh = (middle ? 25 : 21) * dp, x = keyX(i);
             flat.look(x, y, 420 * dp, 0, 0);
-            plateAt(c, flat, tiltX * dp, -keyPress[i] * 2 * dp, -keyPress[i] * 10 * dp, 0, 1, tiltX * .1f, -.42f, hw, hh, 9 * dp, null, fade, keyPress[i], true);
-            float cx = rect.centerX(), cy = rect.centerY();
+            plateAt(c, flat, tiltX * dp, -keyPress[i] * 2 * dp, -keyPress[i] * 10 * dp, 0, 1, tiltX * .1f, -.42f, hw, hh, 9 * dp, null, fade, ink != null && middle && !tools ? Math.max(.8f, keyPress[i]) : keyPress[i], true);
+            float cx = rect.centerX(), cy = rect.centerY() + (ink != null ? 2 * dp : 0);
             AppItem app = tools ? null : keys.app(i);
             String function = tools ? TOOLS[i] : keys.function(i);
             if (app == null) {
-                drawGlyph(c, function, cx, cy, fade);
+                drawGlyph(c, function, cx, cy, fade, ink != null && middle && !tools);
             } else if (app.icon != null) {
                 float half = (middle ? 19 : 16) * dp;
                 mini.set(cx - half, cy - half, cx + half, cy + half);
                 bitmapPaint.setAlpha(Math.round(255 * fade));
                 c.drawBitmap(app.icon, null, mini, bitmapPaint);
             }
-            text.setTextSize(11 * dp);
+            text.setTypeface(strong);
+            text.setTextSize(11 * dp * big);
             String s = tools ? Keys.name(function) : keys.label(i);
             label(c, TextUtils.ellipsize(s, text, keyStep() - 4 * dp, TextUtils.TruncateAt.END).toString(), x, y + 42 * dp, 11 * dp, alpha(0xA6DEDA, fade));
         }
     }
 
-    private void drawGlyph(Canvas c, String function, float cx, float cy, float fade) {
+    private void drawGlyph(Canvas c, String function, float cx, float cy, float fade, boolean hot) {
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(alpha(function.equals(Keys.TORCH) && controls.torch ? AMBER : ICE, fade));
+        paint.setColor(alpha(function.equals(Keys.TORCH) && controls.torch || hot ? AMBER : ICE, fade));
         paint.setStrokeWidth(1.8f * dp);
         paint.setStyle(Paint.Style.STROKE);
         work.rewind();
@@ -1327,12 +1438,16 @@ class HoloView extends View {
     }
 
     private void drawArchive(Canvas c) {
+        if (ink != null) {
+            drawPage(c);
+            return;
+        }
         float a = Math.max(0, Math.min(1, open * 1.6f - .6f));
         float mid = (viewTop + viewBottom) / 2, shift = (1 - open) * h * .42f;
         float dist = drumR * 2.3f;
         drum.look(w / 2, mid + shift, dist, tiltY * .05f, tiltX * .06f);
 
-        label(c, filtered ? archive.size() + " gefunden" : "Alle Apps", w / 2, insetTop + 36 * dp, 17 * dp, alpha(ICE, a));
+        if (mode != RAIL) label(c, filtered ? archive.size() + " gefunden" : "Alle Apps", w / 2, insetTop + 36 * dp, 17 * dp, alpha(ICE, a));
         if (archive.isEmpty()) {
             label(c, emptyText, w / 2, mid, 15 * dp, alpha(0xA6DEDA, a));
             return;
@@ -1352,14 +1467,16 @@ class HoloView extends View {
             paint.setColor(alpha(DEEP, a * e * .55f));
             c.drawLine(x0, y0, drum.sx, drum.sy, paint);
         }
-        int current = -1;
+        // The letters follow the row in the middle.
+        int current = Math.max(0, Math.min(rows() - 1, Math.round(scroll / rowH))) * cols;
         for (int i = 0; i < archive.size(); i++) {
             float d = i / cols * rowH - scroll;
             if (d < -reach || d > reach) continue;
             AppItem app = archive.get(i);
             float e = edgeFade(d, reach) * a;
             if (e <= 0) continue;
-            if (current < 0 && d > -scrollMin() - rowH * .5f) current = i;
+            // While choosing, only the apps with this letter stay bright.
+            if (mode == RAIL && picked != null && !picked.equals(String.valueOf(app.section()))) e *= .35f;
             float th = d / drumR, sin = (float) Math.sin(th), cos = (float) Math.cos(th);
             float half = Math.min(cellW * .33f, 34 * dp);
             float lift = app.press * 22 * dp;
@@ -1381,6 +1498,84 @@ class HoloView extends View {
         if (letters.size() > 1) drawRail(c, a, current);
     }
 
+    /** The notebook page with all apps, one on each line. It swings up like a sheet that is being lifted. */
+    private void drawPage(Canvas c) {
+        float a = Math.max(0, Math.min(1, open * 1.6f - .6f)), mid = (viewTop + viewBottom) / 2;
+        float left = 8 * dp, right = w - 5 * dp, top = insetTop + 6 * dp, bottom = viewBottom + 5 * dp;
+        drum.look(w / 2, mid + (1 - open) * h * .42f, h * 1.8f, (1 - open) * -.9f + tiltY * .04f, tiltX * .05f);
+        quad[0] = left;
+        quad[1] = top;
+        quad[2] = right;
+        quad[3] = top;
+        quad[4] = right;
+        quad[5] = bottom;
+        quad[6] = left;
+        quad[7] = bottom;
+        for (int i = 0; i < 8; i += 2) {
+            drum.project(quad[i] - w / 2, mid - quad[i + 1], 0);
+            bend[i] = drum.sx;
+            bend[i + 1] = drum.sy;
+        }
+        if (!page.setPolyToPoly(quad, 0, bend, 0, 4)) return;
+        c.save();
+        c.concat(page);
+        c.clipRect(left, top, right, bottom);
+        ink.sheet(c, paint, left, top, right, bottom, a);
+        float margin = left + 46 * dp;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.2f * dp);
+        paint.setColor(raw(Ink.BLOOD, a * .45f));
+        c.drawLine(margin, top, margin, bottom, paint);
+        paint.setColor(raw(Ink.BLOOD, a));
+        c.drawLine(left + 24 * dp, viewTop - 14 * dp, right - 34 * dp, viewTop - 15 * dp, paint);
+        if (mode != RAIL) label(c, filtered ? Ink.digits(archive.size() + " gefunden") : "Alle Apps", w / 2, viewTop - 28 * dp, 27 * dp, raw(Ink.INK, a));
+        if (archive.isEmpty()) label(c, emptyText, (margin + right) / 2, mid, 17 * dp, raw(Ink.INK, a));
+        else drawLines(c, a, margin, mid, left, right);
+        c.restore();
+    }
+
+    private void drawLines(Canvas c, float a, float margin, float mid, float left, float right) {
+        float reach = (viewBottom - viewTop) / 2 + rowH * .4f, half = 14 * dp;
+        Typeface hand = Ink.hand(getContext());
+        int first = Math.max(0, (int) ((scroll - reach) / rowH)), last = Math.min(archive.size() - 1, (int) ((scroll + reach) / rowH));
+        for (int i = first; i <= last; i++) {
+            float d = i * rowH - scroll, e = edgeFade(d, reach) * a, y = mid + d;
+            if (e <= 0) continue;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(.8f * dp);
+            paint.setColor(raw(0x3C4668, e * .40f));
+            c.drawLine(left, y + 17 * dp, right, y + 16 * dp, paint);
+            AppItem app = archive.get(i);
+            String letter = String.valueOf(app.section());
+            // While choosing, only the apps with this letter stay dark.
+            if (mode == RAIL && picked != null && !picked.equals(letter)) e *= .35f;
+            text.setTextAlign(Paint.Align.CENTER);
+            if (!filtered && (i == 0 || archive.get(i - 1).section() != app.section())) {
+                text.setTypeface(strong);
+                text.setTextSize(28 * dp);
+                text.setColor(raw(Ink.BLOOD, e));
+                c.drawText(letter, (left + margin) / 2, y + 10 * dp, text);
+            }
+            float x = margin + 27 * dp + app.press * 6 * dp;
+            mini.set(x - half, y - half, x + half, y + half);
+            bitmapPaint.setAlpha(Math.round(255 * e));
+            if (prefs.holoIcons) bitmapPaint.setColorFilter(app.press > .5f ? ink.red : ink.black);
+            if (app.icon != null) c.drawBitmap(app.icon, null, mini, bitmapPaint);
+            bitmapPaint.setColorFilter(null);
+            if (app.shortLabel != null) {
+                text.setTypeface(hand);
+                text.setTextAlign(Paint.Align.LEFT);
+                text.setTextSize(29 * dp);
+                text.setColor(raw(app.press > .5f ? Ink.BLOOD : Ink.INK, e));
+                c.drawText(app.shortLabel, x + 26 * dp, y + 9 * dp, text);
+            }
+            rect.set(left, y - rowH / 2, right - 34 * dp, y + rowH / 2);
+            page.mapRect(rect);
+            remember(app);
+        }
+        if (letters.size() > 1) drawRail(c, a, Math.max(0, Math.min(archive.size() - 1, Math.round(scroll / rowH))));
+    }
+
     private float edgeFade(float d, float reach) {
         return Math.max(0, Math.min(1, (reach - Math.abs(d)) / (rowH * .75f)));
     }
@@ -1394,19 +1589,41 @@ class HoloView extends View {
     }
 
     private void drawRail(Canvas c, float a, int current) {
-        String now = railLetter >= 0 ? letters.get(railLetter) : current >= 0 ? String.valueOf(archive.get(current).section()) : "";
+        String now = railLetter >= 0 ? letters.get(railLetter) : picked != null ? picked : String.valueOf(archive.get(current).section());
         float st = railStep(), size = Math.min(12 * dp, st * .8f);
         float top = (viewTop + viewBottom) / 2 - st * letters.size() / 2;
         for (int i = 0; i < letters.size(); i++) {
             boolean on = letters.get(i).equals(now);
             // The letters bulge towards the finger.
             float near = mode == RAIL ? Math.max(0, 1 - Math.abs(i - railLetter) / 3f) : 0;
+            if (ink != null) {
+                float x = w - 20 * dp - near * 16 * dp, y = top + st * (i + .5f);
+                if (on) ink.marker(c, paint, w - 5 * dp, y, 25 * dp + near * 16 * dp, Math.max(st * .58f, 7 * dp) * (1 + near * .3f), a);
+                // Handwriting, because the gothic U and V look the same.
+                text.setTypeface(Ink.hand(getContext()));
+                text.setTextAlign(Paint.Align.CENTER);
+                text.setTextSize(Math.min(22 * dp, st * 1.15f) * (1 + near * .5f));
+                text.setFakeBoldText(true);
+                text.setColor(raw(on ? 0xFFF4E6 : 0x3A342C, a));
+                c.drawText(letters.get(i), x, y - (text.ascent() + text.descent()) * .42f, text);
+                text.setFakeBoldText(false);
+                continue;
+            }
             label(c, letters.get(i), w - 15 * dp - near * 14 * dp, top + st * (i + .75f), size * (1 + near * .5f), alpha(on ? AMBER : 0x7CC7C5, a));
         }
-        if (mode == RAIL && railLetter >= 0) {
-            flat.look(w - 96 * dp, Math.max(viewTop + 40 * dp, touchY), 420 * dp, 0, 0);
-            plateAt(c, flat, 0, 0, 0, 0, 1, .25f, -.1f, 32 * dp, 32 * dp, 10 * dp, null, a, 0, true);
-            label(c, now, flat.cx, flat.cy + 13 * dp, 36 * dp, alpha(ICE, a));
+        if (mode == RAIL && railLetter >= 0 && ink != null) {
+            text.setTypeface(Ink.hand(getContext()));
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(58 * dp);
+            text.setFakeBoldText(true);
+            text.setColor(raw(Ink.BLOOD, a));
+            c.drawText(now, w / 2, viewTop - 22 * dp, text);
+            text.setFakeBoldText(false);
+        } else if (mode == RAIL && railLetter >= 0) {
+            // In place of the title, where it covers no app.
+            flat.look(w / 2, insetTop + 28 * dp, 420 * dp, 0, 0);
+            plateAt(c, flat, 0, 0, 0, 0, 1, 0, -.1f, 25 * dp, 25 * dp, 8 * dp, null, a, 0, true);
+            label(c, now, flat.cx, flat.cy + 10 * dp, 28 * dp, alpha(ICE, a));
         }
     }
 
@@ -1575,8 +1792,9 @@ class HoloView extends View {
             case SCROLL: {
                 float d = prevY - y;
                 // Past the ends the drum gets heavy.
-                if (scroll + d < scrollMin() || scroll + d > scrollMax()) d *= .35f;
+                if (d < 0 && scroll + d < scrollMin() || d > 0 && scroll + d > scrollMax()) d *= .35f;
                 scroll += d;
+                picked = null;
                 break;
             }
             case RAIL:
@@ -1603,7 +1821,9 @@ class HoloView extends View {
         haptic(HapticFeedbackConstants.CLOCK_TICK);
         for (int k = 0; k < archive.size(); k++) {
             if (!letters.get(i).equals(String.valueOf(archive.get(k).section()))) continue;
-            scroll = clampScroll(k / cols * rowH + scrollMin());
+            // Always in the middle of the screen, even if the drum ends there. It swings back with the next turn.
+            scroll = k / cols * rowH;
+            picked = letters.get(i);
             return;
         }
     }

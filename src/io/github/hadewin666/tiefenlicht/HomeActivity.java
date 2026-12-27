@@ -166,13 +166,14 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         search.setTextColor(Tint.of(0xFFD8FFFA));
         search.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
         search.setPadding(dp(24), 0, dp(24), 0);
+        boolean ink = prefs.style == Prefs.BOOK;
+        search.setTypeface(ink ? Ink.hand(this) : Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
+        search.setTextSize(ink ? 25 : 17);
+        search.setHint(ink ? "Name aufschreiben …" : "App suchen");
     }
 
     private EditText buildSearch() {
         EditText e = new EditText(this);
-        e.setHint("App suchen");
-        e.setTextSize(17);
-        e.setTypeface(Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -471,11 +472,24 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     // ---- Settings -----------------------------------------------------------------------
 
     @Override public void settings() {
+        settings(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    private void settings(boolean animate) {
         String[] motion = {"Voll", "Sparsam", "Aus"};
         panel.begin("Anpassen", holo::release);
         if (!isDefaultHome()) panel.row("Als Startbildschirm festlegen", this::askForHome);
-        panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
-        panel.row("Symbole", () -> prefs.holoIcons ? "Hologramm" : "Original", () -> {
+        boolean book = prefs.style == Prefs.BOOK;
+        panel.row("Stil", () -> prefs.style == Prefs.BOOK ? "Notizbuch" : "Hologramm", () -> {
+            prefs.style = prefs.style == Prefs.BOOK ? Prefs.HOLO : Prefs.BOOK;
+            prefs.save();
+            holo.restyle();
+            colourSearch();
+            if (prefs.holoIcons) apps.reload();
+            settings(false);
+        });
+        if (!book) panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
+        panel.row("Symbole", () -> !prefs.holoIcons ? "Original" : book ? "Tusche" : "Hologramm", () -> {
             prefs.holoIcons = !prefs.holoIcons;
             prefs.save();
             apps.reload();
@@ -502,7 +516,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             holo.invalidate();
         });
         if (weather.installed()) {
-            panel.row("Wetter über der Stadt", () -> prefs.weather ? "An" : "Aus", () -> {
+            panel.row(book ? "Wetter" : "Wetter über der Stadt", () -> prefs.weather ? "An" : "Aus", () -> {
                 prefs.weather = !prefs.weather;
                 prefs.save();
                 showWeather(true);
@@ -514,7 +528,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             prefs.save();
         });
         panel.row("Android-Einstellungen", () -> open(new Intent(Settings.ACTION_SETTINGS)));
-        panel.open(prefs.motion != Prefs.MOTION_OFF);
+        panel.open(animate);
     }
 
     /** Colour and figure. The sheet is low, so the choice shows at once behind it. */
