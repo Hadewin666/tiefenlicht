@@ -70,9 +70,9 @@ class HoloPanel extends FrameLayout {
 
     private void chooseFonts() {
         boolean ink = Tint.ink();
-        title = ink ? Ink.gothic(getContext()) : Typeface.createFromAsset(getContext().getAssets(), "jura_semibold.ttf");
+        title = Tint.flag() ? Flag.strong(getContext()) : ink ? Ink.gothic(getContext()) : Typeface.createFromAsset(getContext().getAssets(), "jura_semibold.ttf");
         body = ink ? Ink.hand(getContext()) : title;
-        bodyScale = ink ? 1.55f : 1;
+        bodyScale = ink ? 1.55f : Tint.flag() ? 1.08f : 1;
     }
 
     private int px(float v) {
@@ -91,7 +91,7 @@ class HoloPanel extends FrameLayout {
         rows.removeAllViews();
         footer.removeAllViews();
         scroll.scrollTo(0, 0);
-        TextView t = heading(title, 21, Tint.of(0xFFD8FFFA));
+        TextView t = heading(Say.of(title), 21, Tint.of(0xFFD8FFFA));
         t.setPadding(px(14), px(2), px(14), px(12));
         t.setMaxLines(2);
         rows.addView(t);
@@ -99,7 +99,7 @@ class HoloPanel extends FrameLayout {
     }
 
     HoloPanel section(String title) {
-        TextView t = heading(title, 13, Tint.of(0xFFFFB968));
+        TextView t = heading(Say.of(title), 13, Tint.of(0xFFFFB968));
         t.setPadding(px(14), px(14), px(14), px(4));
         rows.addView(t);
         return this;
@@ -127,7 +127,7 @@ class HoloPanel extends FrameLayout {
 
     /** A button below the list that does not scroll away. */
     HoloPanel footer(String label, Runnable action) {
-        TextView t = textView(label, 17, Tint.of(0xFFFFB968));
+        TextView t = textView(Say.of(label), 17, Tint.of(0xFFFFB968));
         t.setGravity(Gravity.CENTER);
         t.setMinimumHeight(px(52));
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(Tint.of(0x40FFB968)), null, new ColorDrawable(0xFFFFFFFF)));
@@ -150,8 +150,8 @@ class HoloPanel extends FrameLayout {
         r.setMinimumHeight(px(52));
         r.setPadding(px(14), px(6), px(14), px(6));
         r.setBackground(new RippleDrawable(ColorStateList.valueOf(Tint.of(0x40FFB968)), null, new ColorDrawable(0xFFFFFFFF)));
-        r.addView(textView(label, 16, Tint.of(0xFFD8FFFA)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-        TextView v = value == null ? null : textView(value.get(), 15, Tint.of(0xFFFFB968));
+        r.addView(textView(Say.of(label), 16, Tint.of(0xFFD8FFFA)), new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        TextView v = value == null ? null : textView(Say.of(value.get()), 15, Tint.of(0xFFFFB968));
         if (v != null) r.addView(v);
         r.setOnClickListener(x -> {
             if (v == null) {
@@ -159,7 +159,7 @@ class HoloPanel extends FrameLayout {
                 action.run();
             } else {
                 action.run();
-                v.setText(value.get());
+                v.setText(Say.of(value.get()));
             }
         });
         rows.addView(r);
@@ -277,6 +277,11 @@ class HoloPanel extends FrameLayout {
                 float in = 5 * dp;
                 path.addRoundRect(l + in, t + in, r - in, u - in, s * .7f, s * .7f, Path.Direction.CW);
                 fill = new LinearGradient(b.left, b.top, b.left, b.bottom, 0xF81B191C, 0xF80B0A0C, Shader.TileMode.CLAMP);
+                return;
+            }
+            if (Tint.flag()) {
+                path.addRoundRect(l, t, r, u, 2 * s, 2 * s, Path.Direction.CW);
+                fill = new LinearGradient(b.left, b.top, b.left, b.bottom, 0xF80A6236, 0xF804361E, Shader.TileMode.CLAMP);
                 return;
             }
             path.moveTo(l + a, t);

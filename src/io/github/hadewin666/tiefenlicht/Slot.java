@@ -26,7 +26,7 @@ class Slot extends Touchable {
     }
 
     String label() {
-        return name != null ? name : apps.get(0).label;
+        return name != null ? Say.of(name) : apps.get(0).label;
     }
 
     boolean fits(Slot other) {

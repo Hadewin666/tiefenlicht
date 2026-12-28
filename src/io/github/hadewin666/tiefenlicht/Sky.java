@@ -90,16 +90,16 @@ final class Sky {
 
     /** Natural colours, or shades of paper in the notebook. */
     private static int tone(int rgb, float a) {
-        if (Tint.ink()) {
+        if (Tint.ink() || Tint.flag()) {
             int v = Math.round(.30f * (rgb >> 16 & 255) + .59f * (rgb >> 8 & 255) + .11f * (rgb & 255));
-            rgb = v << 16 | v * 97 / 100 << 8 | v * 91 / 100;
+            rgb = Tint.ink() ? v << 16 | v * 97 / 100 << 8 | v * 91 / 100 : v * 96 / 100 << 16 | v << 8 | v * 96 / 100;
         }
         return HoloView.raw(rgb, a);
     }
 
-    /** The apple is wider than the figures and has its number beside it. */
+    /** Apple and star are wider than the figures and have their number beside it. */
     private static float aside() {
-        return Tint.ink() ? .34f : 0;
+        return Tint.ink() || Tint.flag() ? .34f : 0;
     }
 
     private void stamp(Path shape, float x, float y, float r) {

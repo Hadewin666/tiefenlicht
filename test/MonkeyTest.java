@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config;
 @Config(sdk = {28, 37})
 public class MonkeyTest extends LauncherTest {
     @Test public void notebookMonkey() throws Exception { notebook(); act.panel.close(); frame(300); monkey(); }
+    @Test public void esperantoMonkey() throws Exception { esperanto(); act.panel.close(); frame(300); monkey(); }
     @Test public void monkey() throws Exception {
         Random r = new Random(7);
         for (int i = 0; i < 100; i++) {

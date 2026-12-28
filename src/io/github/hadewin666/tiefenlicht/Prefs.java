@@ -10,8 +10,8 @@ import java.util.List;
 /** Everything the launcher remembers. */
 class Prefs {
     static final int MOTION_FULL = 0, MOTION_SAVE = 1, MOTION_OFF = 2;
-    /** The two looks: city of light or black notebook. */
-    static final int HOLO = 0, BOOK = 1;
+    /** The looks: city of light, black notebook or Esperanto flag. */
+    static final int HOLO = 0, BOOK = 1, STAR = 2;
 
     private final SharedPreferences sp;
     boolean holoIcons, tilt, haptics, strip, weather;

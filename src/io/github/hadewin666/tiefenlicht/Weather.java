@@ -186,7 +186,7 @@ class Weather {
             if (t + 24 * HOUR <= now) continue;
             JSONObject light = d.optJSONObject("day"), dark = d.optJSONObject("night");
             String hi = degrees(light), lo = degrees(dark);
-            r.days.add(new Entry(t <= now ? "Heute" : day.format(new Date(t)), light != null ? what(light) + rain(light) : what(dark),
+            r.days.add(new Entry(t <= now ? Say.of("Heute") : Say.date(day, new Date(t)), light != null ? what(light) + rain(light) : what(dark),
                     hi.isEmpty() || lo.isEmpty() ? hi + lo : hi + " / " + lo));
         }
         return r.degrees.isEmpty() && r.code.isEmpty() ? null : r;
@@ -216,6 +216,8 @@ class Weather {
     private static String what(JSONObject o) {
         if (o == null) return "";
         String s = o.optString("weatherText").trim();
+        // Breezy Weather speaks the language of the phone. What is not in the word list is named after its kind.
+        if (Say.esperanto()) return Say.of(Say.knows(s) ? s : name(o.optString("weatherCode")));
         return s.isEmpty() ? name(o.optString("weatherCode")) : s;
     }
 
