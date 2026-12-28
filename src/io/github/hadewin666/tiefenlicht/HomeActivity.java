@@ -126,6 +126,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     private void build() {
         prefs = new Prefs(this);
+        Say.choose(prefs.style == Prefs.STAR);
         apps = createApps(prefs);
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         accelerometer = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -166,13 +167,23 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         search.setTextColor(Tint.of(0xFFD8FFFA));
         search.setBackground(new HoloPanel.Glass(getResources().getDisplayMetrics().density));
         search.setPadding(dp(24), 0, dp(24), 0);
+        boolean ink = prefs.style == Prefs.BOOK;
+        search.setTypeface(ink ? Ink.hand(this) : Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
+        search.setTextSize(ink ? 25 : 17);
+        search.setHint(ink ? "Name aufschreiben …" : Say.of("App suchen"));
+        if (prefs.style != Prefs.STAR) return;
+        search.setTypeface(Flag.regular(this));
+        search.setTextSize(18);
+        search.setTextColor(0xFF000000 | Flag.WRITING);
+        search.setHintTextColor(0xFF4B7259);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0xFF000000 | Flag.WHITE);
+        pill.setCornerRadius(dp(26));
+        search.setBackground(pill);
     }
 
     private EditText buildSearch() {
         EditText e = new EditText(this);
-        e.setHint("App suchen");
-        e.setTextSize(17);
-        e.setTypeface(Typeface.createFromAsset(getAssets(), "jura_semibold.ttf"));
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -311,12 +322,12 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     private void showArchive() {
         String q = search.getText().toString();
         boolean filtered = !Apps.plain(q).isEmpty();
-        holo.setArchive(apps.search(q), filtered, filtered ? "Keine App heißt so" : "Apps werden geladen");
+        holo.setArchive(apps.search(q), filtered, Say.of(filtered ? "Keine App heißt so" : "Apps werden geladen"));
     }
 
     @Override public void launch(AppItem app, Rect bounds) {
         if (!apps.launch(app, holo, bounds)) {
-            Toast.makeText(this, app.label + " lässt sich nicht öffnen", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Say.of("%s lässt sich nicht öffnen", app.label), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -333,7 +344,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             panel.row(String.valueOf(s.getShortLabel()), () -> apps.startShortcut(s));
         }
         if (place != null && place.isFolder()) {
-            panel.row("Aus „" + place.name + "“ nehmen", () -> {
+            panel.row(Say.of("Aus „%s“ nehmen", place.label()), () -> {
                 place.remove(app);
                 ringChanged();
             });
@@ -348,7 +359,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
                 ringChanged();
             });
         } else {
-            panel.row("Ring ist voll (" + Apps.RING_MAX + " Plätze)", () -> {});
+            panel.row(Say.of("Ring ist voll (%s Plätze)", Apps.RING_MAX), () -> {});
         }
         if (place == null ? apps.ring.size() < Apps.RING_MAX : !place.isFolder()) {
             panel.row("Neuer Ordner …", () -> pickApps(place != null ? place : new Slot(app)));
@@ -356,7 +367,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         if (place == null || !place.isFolder()) {
             for (Slot f : apps.ring) {
                 if (!f.isFolder() || f.apps.size() >= Slot.FOLDER_MAX) continue;
-                panel.row("In „" + f.name + "“ legen", () -> {
+                panel.row(Say.of("In „%s“ legen", f.label()), () -> {
                     if (place != null) apps.ring.remove(place);
                     f.apps.add(app);
                     ringChanged();
@@ -401,7 +412,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             panel.row(a.label, () -> chosen.contains(a) ? "✓" : "", () -> {
                 if (chosen.remove(a)) return;
                 if (chosen.size() < Slot.FOLDER_MAX) chosen.add(a);
-                else Toast.makeText(this, "Mehr als " + Slot.FOLDER_MAX + " Apps passen nicht hinein", Toast.LENGTH_SHORT).show();
+                else Toast.makeText(this, Say.of("Mehr als %s Apps passen nicht hinein", Slot.FOLDER_MAX), Toast.LENGTH_SHORT).show();
             });
         }
         panel.footer("Fertig", () -> {
@@ -412,7 +423,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     }
 
     @Override public void keyMenu(int key) {
-        panel.begin("Taste " + (key + 1) + " belegen", holo::release);
+        panel.begin(Say.of("Taste %s belegen", key + 1), holo::release);
         for (String f : Keys.FUNCTIONS) {
             if (f.equals(Keys.TORCH) && !controls.hasTorch) continue;
             panel.row(Keys.name(f), () -> {
@@ -437,7 +448,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     @Override public void rename(Slot f) {
         panel.begin("Ordner umbenennen", holo::release);
-        panel.input(f.name, name -> {
+        panel.input(f.label(), name -> {
             f.name = name;
             ringChanged();
         });
@@ -471,11 +482,27 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     // ---- Settings -----------------------------------------------------------------------
 
     @Override public void settings() {
-        String[] motion = {"Voll", "Sparsam", "Aus"};
+        settings(prefs.motion != Prefs.MOTION_OFF);
+    }
+
+    private void settings(boolean animate) {
+        String[] motion = {Say.esperanto() ? "Volle Bewegung" : "Voll", "Sparsam", "Aus"};
+        String[] styles = {"Hologramm", "Notizbuch", "Esperanto"};
         panel.begin("Anpassen", holo::release);
         if (!isDefaultHome()) panel.row("Als Startbildschirm festlegen", this::askForHome);
-        panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
-        panel.row("Symbole", () -> prefs.holoIcons ? "Hologramm" : "Original", () -> {
+        boolean book = prefs.style == Prefs.BOOK;
+        panel.row("Stil", () -> styles[prefs.style % styles.length], () -> {
+            boolean spoke = Say.esperanto();
+            prefs.style = (prefs.style + 1) % styles.length;
+            prefs.save();
+            holo.restyle();
+            colourSearch();
+            if (spoke != Say.esperanto()) changeLanguage();
+            if (prefs.holoIcons || spoke != Say.esperanto()) apps.reload();
+            settings(false);
+        });
+        if (prefs.style == Prefs.HOLO) panel.row("Farbe und Motiv …", () -> appearance(prefs.motion != Prefs.MOTION_OFF));
+        panel.row("Symbole", () -> !prefs.holoIcons ? "Original" : book ? "Tusche" : prefs.style == Prefs.STAR ? "Einfarbig" : "Hologramm", () -> {
             prefs.holoIcons = !prefs.holoIcons;
             prefs.save();
             apps.reload();
@@ -502,7 +529,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             holo.invalidate();
         });
         if (weather.installed()) {
-            panel.row("Wetter über der Stadt", () -> prefs.weather ? "An" : "Aus", () -> {
+            panel.row(prefs.style != Prefs.HOLO ? "Wetter" : "Wetter über der Stadt", () -> prefs.weather ? "An" : "Aus", () -> {
                 prefs.weather = !prefs.weather;
                 prefs.save();
                 showWeather(true);
@@ -514,7 +541,15 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             prefs.save();
         });
         panel.row("Android-Einstellungen", () -> open(new Intent(Settings.ACTION_SETTINGS)));
-        panel.open(prefs.motion != Prefs.MOTION_OFF);
+        panel.open(animate);
+    }
+
+    /** Everything that was put into words before. */
+    private void changeLanguage() {
+        strip.loadAlarm();
+        strip.loadEvent();
+        showWeather(true);
+        showArchive();
     }
 
     /** Colour and figure. The sheet is low, so the choice shows at once behind it. */
@@ -585,7 +620,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     }
 
     private void open(Intent i) {
-        if (!tryOpen(i)) Toast.makeText(this, "Dafür ist keine App installiert", Toast.LENGTH_SHORT).show();
+        if (!tryOpen(i)) Toast.makeText(this, Say.of("Dafür ist keine App installiert"), Toast.LENGTH_SHORT).show();
     }
 
     private boolean tryOpen(Intent i) {
@@ -601,7 +636,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
 
     private void showWeather(boolean now) {
         boolean ask = prefs.weather && !weather.mayRead() && weather.installed();
-        holo.weatherHint = ask ? "Wetter zeigen" : null;
+        holo.weatherHint = ask ? Say.of("Wetter zeigen") : null;
         if (prefs.weather) weather.load(now);
         else weather.report = null;
         holo.invalidate();
@@ -611,15 +646,15 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
     @Override public void weather() {
         if (!weather.mayRead()) {
             if (weather.shares()) requestPermissions(new String[]{Weather.PERMISSION}, WEATHER);
-            else Toast.makeText(this, "Dafür braucht es Breezy Weather ab Version 6.1", Toast.LENGTH_LONG).show();
+            else Toast.makeText(this, Say.of("Dafür braucht es Breezy Weather ab Version 6.1"), Toast.LENGTH_LONG).show();
             return;
         }
         Weather.Report r = weather.report;
         if (r == null) return;
         panel.begin(r.place.isEmpty() ? "Wetter" : r.place, holo::release);
-        panel.line("Jetzt  " + r.what, r.degrees);
+        panel.line(Say.of("Jetzt") + "  " + r.what, r.degrees);
         double moon = Moon.phase(System.currentTimeMillis());
-        panel.line("Mond  " + Moon.name(moon), Moon.lit(moon) + " %");
+        panel.line(Say.of("Mond") + "  " + Say.of(Moon.name(moon)), Moon.lit(moon) + " %");
         if (!r.hours.isEmpty()) panel.section("Nächste Stunden");
         for (Weather.Entry e : r.hours) panel.line(e.when + "  " + e.what, e.degrees);
         if (!r.days.isEmpty()) panel.section("Nächste Tage");
@@ -648,7 +683,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         AppItem app = apps.handler(alarms, apps.all);
         if (app == null) app = apps.handler(new Intent(AlarmClock.ACTION_SET_ALARM), apps.all);
         if (app != null) launch(app, new Rect(0, 0, holo.getWidth(), holo.getHeight()));
-        else Toast.makeText(this, "Keine Uhr-App gefunden", Toast.LENGTH_SHORT).show();
+        else Toast.makeText(this, Say.of("Keine Uhr-App gefunden"), Toast.LENGTH_SHORT).show();
     }
 
     @Override public void chip(int kind) {
@@ -667,7 +702,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
             if (result[0] != PackageManager.PERMISSION_GRANTED) {
                 prefs.weather = false;
                 prefs.save();
-                Toast.makeText(this, "Unter Anpassen lässt sich das Wetter wieder einschalten", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, Say.of("Unter Anpassen lässt sich das Wetter wieder einschalten"), Toast.LENGTH_LONG).show();
             }
             showWeather(true);
         }
@@ -675,7 +710,7 @@ public class HomeActivity extends Activity implements HoloView.Host, Apps.Listen
         if (result[0] == PackageManager.PERMISSION_GRANTED) {
             strip.loadEvent();
         } else if (!shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
-            Toast.makeText(this, "Kalender lässt sich in der App-Info von Tiefenlicht erlauben", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Say.of("Kalender lässt sich in der App-Info von Tiefenlicht erlauben"), Toast.LENGTH_LONG).show();
         }
     }
 

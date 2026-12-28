@@ -38,7 +38,7 @@ public class LauncherTest {
             return new Apps(this, p, this) {
                 @Override List<AppItem> query() {
                     List<AppItem> l = new ArrayList<>();
-                    for (int i = 0; i < NAMES.length; i++) l.add(new AppItem(new ComponentName("demo.app" + i, "Main"), Process.myUserHandle(), 0, NAMES[i]));
+                    for (int i = 0; i < NAMES.length; i++) l.add(new AppItem(new ComponentName("demo.app" + i, "Main"), Process.myUserHandle(), 0, Say.app(NAMES[i]), NAMES[i]));
                     if (prefs.ring() == null) {
                         List<String> k = new ArrayList<>();
                         for (int i = 0; i < 8; i++) k.add(l.get(i).key);
@@ -46,7 +46,7 @@ public class LauncherTest {
                     }
                     return l;
                 }
-                @Override Drawable loadIcon(AppItem a) { return DemoIcons.icon(Arrays.asList(NAMES).indexOf(a.label)); }
+                @Override Drawable loadIcon(AppItem a) { return DemoIcons.icon(Integer.parseInt(a.component.getPackageName().substring(8))); }
                 @Override boolean launch(AppItem a, View v, Rect r) { launched = a; return true; }
             };
         }
@@ -373,7 +373,7 @@ public class LauncherTest {
         Shadows.shadowOf(act.getPackageManager()).installPackage(breezy);
         Robolectric.setupContentProvider(FakeBreezy.class, "org.breezyweather.provider.weather");
         ctl.pause(); ctl.resume(); frame(1500);
-        assertEquals("Wetter zeigen", act.holo.weatherHint);
+        assertEquals(Say.of("Wetter zeigen"), act.holo.weatherHint);
         save("weather-ask.png");
         java.lang.reflect.Field f = HoloView.class.getDeclaredField("weatherRect"); f.setAccessible(true);
         RectF r = (RectF) f.get(act.holo);
@@ -403,7 +403,7 @@ public class LauncherTest {
         save("forecast.png");
         assertEquals(12, act.weather.report.hours.size());
         assertEquals(7, act.weather.report.days.size());
-        assertEquals("Heute", act.weather.report.days.get(0).when);
+        assertEquals(Say.of("Heute"), act.weather.report.days.get(0).when);
         assertEquals("3° / 0°", act.weather.report.days.get(0).degrees);
         act.panel.close();
         // An old measurement gives way to the forecast for this hour.
@@ -498,9 +498,118 @@ public class LauncherTest {
         act.getSharedPreferences("tiefenlicht", 0).edit().clear().putInt("accent", 5).commit();
         assertArrayEquals(new int[]{5, 8, 5, 5}, new Prefs(act).colours);
     }
+    void notebook() throws Exception {
+        act.settings(); frame(500);
+        View v = findText(act.panel, "Stil"); assertNotNull(v);
+        ((View) v.getParent()).performClick(); settleIcons();
+        assertEquals(Prefs.BOOK, new Prefs(act).style);
+        assertNull("no colours for the notebook", findText(act.panel, "Farbe und Motiv …"));
+    }
+    void esperanto() throws Exception {
+        notebook();
+        ((View) findText(act.panel, "Stil").getParent()).performClick(); settleIcons();
+        assertEquals(Prefs.STAR, new Prefs(act).style);
+    }
+
+    @Test public void esperantoLook() throws Exception {
+        fillStrip();
+        esperanto(); save("eo-settings.png");
+        assertNotNull(findText(act.panel, "Stilo"));
+        assertNull("no colours for the flag", findText(act.panel, "Farbe und Motiv …"));
+        act.panel.close(); fillStrip(); frame(900); save("eo-home.png");
+        for (int charge : new int[]{100, 45, 10, 0}) { act.holo.setBattery(charge); frame(32); save("eo-" + charge + ".png"); }
+        act.holo.setBattery(82);
+        down(700, 1500); for (int i = 1; i < 8; i++) { touch(MotionEvent.ACTION_MOVE, 700 - i * 40, 1500); frame(16); } save("eo-turn.png"); up(420, 1500); frame(1800); save("eo-turned.png");
+        act.holo.openArchive(true); frame(900); save("eo-page.png");
+        // Sorted by the Esperanto names, with ĝ after g.
+        List<String> names = new ArrayList<>();
+        for (AppItem a : act.apps.all) names.add(a.label);
+        assertTrue(names.toString(), names.indexOf("Galerio") < names.indexOf("Ĝardeno") && names.indexOf("Ĝardeno") < names.indexOf("Horloĝo"));
+        assertTrue(names.contains("Verda Stelo"));
+        assertEquals('Ĝ', act.apps.all.get(names.indexOf("Ĝardeno")).section());
+        float[] p = at("Arkivo"); down(p[0], p[1]); frame(120); save("eo-press.png"); up(p[0], p[1]); frame(50);
+        assertEquals("Arkivo", launched.label);
+        // Both names find the app.
+        act.search.setText("rechner"); frame(200); assertEquals("Kalkulilo", act.apps.search("rechner").get(0).label);
+        act.search.setText("gard"); frame(200); assertEquals("Ĝardeno", act.apps.search("gard").get(0).label); save("eo-search.png");
+        act.search.setText("xyz"); frame(200); save("eo-none.png"); act.search.setText("");
+        act.holo.goHome(); frame(700);
+        act.holo.openDeck(true); frame(900); save("eo-towers.png"); act.holo.goHome(); frame(700);
+        Slot s = act.apps.ring.get(0);
+        act.apps.fillFolder(s, act.apps.all.subList(2, 9)); act.ringChanged(); frame(600); save("eo-folder-ring.png");
+        assertEquals("Dosierujo", s.label());
+        act.holo.openFolder(s); frame(700); save("eo-folder.png"); act.holo.goHome(); frame(700);
+        act.menu(act.apps.all.get(20), null); frame(400); save("eo-menu.png"); act.panel.close();
+        act.keyMenu(1); frame(400); save("eo-key.png"); act.panel.close();
+        // Round to the city again, in German.
+        act.settings(); frame(300); ((View) findText(act.panel, "Stilo").getParent()).performClick(); settleIcons();
+        assertNotNull(findText(act.panel, "Stil")); act.panel.close(); frame(500);
+        assertEquals(Prefs.HOLO, new Prefs(act).style);
+        at("Nachrichten"); save("eo-back.png");
+    }
+    @Test public void esperantoDates() {
+        Say.choose(true);
+        Date d = new GregorianCalendar(2026, 11, 28, 12, 0).getTime();
+        assertEquals("lundo, la 28-a de decembro", Say.longDate(d));
+        assertEquals("lu", Say.date(new java.text.SimpleDateFormat("EE"), d));
+        assertEquals("28-a de dec.", Say.date(new java.text.SimpleDateFormat("d. MMM"), d));
+        assertEquals("Pluveto", Say.of("Leichter Regen"));
+        assertEquals("Elpreni el „Ludoj“", Say.of("Aus „%s“ nehmen", "Ludoj"));
+        Say.choose(false);
+        assertEquals("Leichter Regen", Say.of("Leichter Regen"));
+    }
+    @Test public void esperantoLettersStandInTheMiddle() throws Exception { esperanto(); act.panel.close(); frame(300); chosenLetterStandsInTheMiddle(); }
+    @Test public void esperantoShowsTheWeather() throws Exception { esperanto(); act.panel.close(); frame(300); cityShowsTheWeather(); }
+    @Test public void esperantoSleepsWhenIdle() throws Exception {
+        esperanto(); act.panel.close(); frame(300);
+        swipe(800, 1450, 200, 1450, 5); frame(300);
+        sleepsWhenIdle();
+    }
+
+    static View findText(View v, String s) {
+        if (v instanceof android.widget.TextView && s.contentEquals(((android.widget.TextView) v).getText())) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            View f = findText(((android.view.ViewGroup) v).getChildAt(i), s);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    @Test public void notebookLook() throws Exception {
+        fillStrip();
+        notebook(); save("book-settings.png");
+        act.panel.close(); frame(900); save("book-home.png");
+        for (int charge : new int[]{100, 60, 45, 20, 3}) { act.holo.setBattery(charge); frame(32); save("book-" + charge + ".png"); }
+        act.holo.setBattery(82);
+        down(700, 1500); for (int i = 1; i < 8; i++) { touch(MotionEvent.ACTION_MOVE, 700 - i * 40, 1500); frame(16); } save("book-turn.png"); up(420, 1500); frame(300); save("book-feathers.png"); frame(1500);
+        // One app on each line, and it starts from there.
+        act.holo.openArchive(true); frame(260); save("book-rise.png"); frame(700); save("book-page.png");
+        float[] p = at("Banking"); down(p[0], p[1]); frame(120); save("book-press.png"); up(p[0], p[1]); frame(50);
+        assertEquals("Banking", launched.label);
+        act.search.setText("ra"); frame(300); save("book-search.png"); act.search.setText("xyz"); frame(300); save("book-none.png"); act.search.setText(""); frame(100);
+        act.holo.goHome(); frame(700);
+        act.holo.openDeck(true); frame(900); save("book-towers.png"); act.holo.goHome(); frame(700);
+        Slot s = act.apps.ring.get(0);
+        act.apps.fillFolder(s, act.apps.all.subList(2, 9)); act.ringChanged(); frame(600); save("book-folder-ring.png");
+        act.holo.openFolder(s); frame(700); save("book-folder.png"); act.holo.goHome(); frame(700);
+        // Back to the city, with the colours it had.
+        act.settings(); frame(300); ((View) findText(act.panel, "Stil").getParent()).performClick();
+        ((View) findText(act.panel, "Stilo").getParent()).performClick(); settleIcons(); act.panel.close(); frame(500);
+        assertEquals(Prefs.HOLO, new Prefs(act).style);
+        assertEquals(0xFFD8FFFA, Tint.of(0xFFD8FFFA));
+        save("book-back.png");
+    }
+    @Test public void notebookLettersStandInTheMiddle() throws Exception { notebook(); act.panel.close(); frame(300); chosenLetterStandsInTheMiddle(); }
+    @Test public void notebookShowsTheWeather() throws Exception { notebook(); act.panel.close(); frame(300); cityShowsTheWeather(); }
+    @Test public void notebookSleepsWhenIdle() throws Exception {
+        notebook(); act.panel.close(); frame(300);
+        swipe(800, 1450, 200, 1450, 5); frame(300);
+        sleepsWhenIdle();
+    }
+
     void tab(String part) throws Exception { pick(part); }
 
-    @After public void backToSea() { Tint.choose(new int[]{0, 8, 0, 0}); }
+    @After public void backToSea() { Tint.choose(new int[]{0, 8, 0, 0}); Say.choose(false); }
 
     @Test public void settingsOpenAndRingEdits() throws Exception {
         tap(KEY5, H - 63 - 58 * 2.625f); frame(500);

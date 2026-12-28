@@ -51,9 +51,9 @@ class Strip {
     void loadAlarm() {
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         AlarmManager.AlarmClockInfo next = am.getNextAlarmClock();
-        alarm = next == null ? "Aus" : DateFormat.getTimeFormat(context).format(new Date(next.getTriggerTime()));
+        alarm = next == null ? Say.esperanto() ? Say.of("Kein Wecker") : "Aus" : DateFormat.getTimeFormat(context).format(new Date(next.getTriggerTime()));
         String d = next == null ? "" : dayName(next.getTriggerTime(), false);
-        alarmDay = d.isEmpty() ? "Wecker" : "Wecker " + (d.equals("Morgen") ? "morgen" : d);
+        alarmDay = d.isEmpty() ? Say.of("Wecker") : d.equals(Say.of("Morgen")) ? Say.of("Wecker morgen") : Say.of("Wecker") + " " + d;
         changed.run();
     }
 
@@ -64,7 +64,7 @@ class Strip {
 
     void loadEvent() {
         if (!mayReadCalendar()) {
-            show("Tippen zum Anzeigen", "Termin", null, 0);
+            show(Say.of("Tippen zum Anzeigen"), Say.of("Termin"), null, 0);
             return;
         }
         worker.execute(() -> {
@@ -92,7 +92,7 @@ class Strip {
                     // An appointment with a time beats an all-day entry of the same day.
                     if (title != null && (whole || !allDay || day(b) > Math.max(day(begin), day(now)))) continue;
                     id = c.getLong(0);
-                    title = c.getString(1) == null || c.getString(1).trim().isEmpty() ? "Ohne Titel" : c.getString(1).trim();
+                    title = c.getString(1) == null || c.getString(1).trim().isEmpty() ? Say.of("Ohne Titel") : c.getString(1).trim();
                     begin = b;
                     end = e;
                     allDay = whole;
@@ -102,14 +102,14 @@ class Strip {
                 title = null; // No calendar storage, or the permission was just withdrawn.
             }
             if (title == null) {
-                main.post(() -> show("Nichts geplant", "Termin", null, 0));
+                main.post(() -> show(Say.of("Nichts geplant"), Say.of("Termin"), null, 0));
                 return;
             }
             Intent open = new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id));
             // The calendar expects the stored times.
             long shift = allDay ? TimeZone.getDefault().getOffset(begin) : 0;
             open.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin + shift).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end + shift);
-            String t = title, w = begin <= now && !allDay ? "Jetzt" : when(begin, allDay);
+            String t = title, w = begin <= now && !allDay ? Say.of("Jetzt") : when(begin, allDay);
             long until = begin <= now ? end : Math.min(begin, startOfDay(now) + DAY);
             main.post(() -> show(t, w, open, until));
         });
@@ -146,8 +146,8 @@ class Strip {
     /** Empty for today, unless it has to be said. */
     private static String dayName(long t, boolean sayToday) {
         long days = day(t) - day(System.currentTimeMillis());
-        if (days <= 0) return sayToday ? "Heute" : "";
-        if (days == 1) return "Morgen";
-        return new SimpleDateFormat(days < 7 ? "EE" : "d. MMM", Locale.getDefault()).format(new Date(t));
+        if (days <= 0) return sayToday ? Say.of("Heute") : "";
+        if (days == 1) return Say.of("Morgen");
+        return Say.date(new SimpleDateFormat(days < 7 ? "EE" : "d. MMM", Locale.getDefault()), new Date(t));
     }
 }

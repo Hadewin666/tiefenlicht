@@ -101,7 +101,8 @@ class Apps {
             }
             for (LauncherActivityInfo info : found) {
                 if (info.getComponentName().getPackageName().equals(context.getPackageName())) continue;
-                out.add(new AppItem(info.getComponentName(), user, serial, String.valueOf(info.getLabel()).trim()));
+                String label = String.valueOf(info.getLabel()).trim();
+                out.add(new AppItem(info.getComponentName(), user, serial, Say.app(context, info.getComponentName(), label), label));
             }
         }
         return out;
@@ -122,7 +123,7 @@ class Apps {
         for (AppItem a : all) old.put(a.key, a);
         worker.execute(() -> {
             List<AppItem> list = query();
-            Collections.sort(list, (a, b) -> a.plain.compareTo(b.plain));
+            Collections.sort(list, (a, b) -> a.order.compareTo(b.order));
             List<String> keys = prefs.ring();
             if (keys == null && !list.isEmpty()) {
                 keys = defaults(list);
@@ -255,7 +256,7 @@ class Apps {
         for (AppItem a : all) {
             if (a.plain.startsWith(q)) starts.add(a);
             else if (a.plain.contains(" " + q)) words.add(a);
-            else if (a.plain.contains(q)) inside.add(a);
+            else if (a.plain.contains(q) || a.before.contains(q)) inside.add(a);
         }
         starts.addAll(words);
         starts.addAll(inside);

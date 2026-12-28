@@ -63,7 +63,7 @@ final class Sky {
         for (int i = 0; i < n; i++) {
             // They hover to the left and right, so that the figure in the middle stays free.
             int side = i % 2 == 0 ? -1 : 1;
-            float x = side * (i < 2 ? .82f : .92f) + .07f * (float) Math.sin(t * .23f + i * 1.9f), z = i < 2 ? .22f : -.35f;
+            float x = side * ((i < 2 ? .82f : .92f) + aside()) + .07f * (float) Math.sin(t * .23f + i * 1.9f), z = i < 2 ? .22f : -.35f;
             if (z >= 0 != front) continue;
             s.project(x * size, (CLOUD + .05f * (i % 2) + (i < 2 ? 0 : .13f)) * size, z * size);
             float r = size * (.36f + .06f * (i % 3)) * s.scale;
@@ -88,6 +88,20 @@ final class Sky {
         if (front && storm) bolt(c, s, paint, size, (int) (t / 5.2f), flash, light, dp);
     }
 
+    /** Natural colours, or shades of paper in the notebook. */
+    private static int tone(int rgb, float a) {
+        if (Tint.ink() || Tint.flag()) {
+            int v = Math.round(.30f * (rgb >> 16 & 255) + .59f * (rgb >> 8 & 255) + .11f * (rgb & 255));
+            rgb = Tint.ink() ? v << 16 | v * 97 / 100 << 8 | v * 91 / 100 : v * 96 / 100 << 16 | v << 8 | v * 96 / 100;
+        }
+        return HoloView.raw(rgb, a);
+    }
+
+    /** Apple and star are wider than the figures and have their number beside it. */
+    private static float aside() {
+        return Tint.ink() || Tint.flag() ? .34f : 0;
+    }
+
     private void stamp(Path shape, float x, float y, float r) {
         matrix.setScale(r, r);
         matrix.postTranslate(x, y);
@@ -95,11 +109,11 @@ final class Sky {
     }
 
     private float halo(Canvas c, Space s, Paint paint, int tint, float size, float light) {
-        s.project(.86f * size, 1.64f * size, -.35f * size);
+        s.project((.86f + aside()) * size, 1.64f * size, -.35f * size);
         float r = size * .17f;
         paint.setStyle(Paint.Style.FILL);
         for (int i = 3; i >= 1; i--) {
-            paint.setColor(HoloView.raw(tint, light * .09f));
+            paint.setColor(tone(tint, light * .09f));
             c.drawCircle(s.sx, s.sy, r * (1 + i * .45f), paint);
         }
         return r;
@@ -109,11 +123,11 @@ final class Sky {
     private void sun(Canvas c, Space s, Paint paint, float size, float t, float light, float dp) {
         int tint = HoloView.AMBER;
         float r = halo(c, s, paint, tint, size, light), x = s.sx, y = s.sy;
-        paint.setColor(HoloView.raw(tint, light * .55f));
+        paint.setColor(tone(tint, light * .55f));
         c.drawCircle(x, y, r, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.6f * dp);
-        paint.setColor(HoloView.raw(0xFFE2B0, light));
+        paint.setColor(tone(0xFFE2B0, light));
         c.drawCircle(x, y, r, paint);
         for (int i = 0; i < 12; i++) {
             double a = i * Math.PI / 6 + t * .12;
@@ -127,9 +141,9 @@ final class Sky {
         double phase = moonPhase >= 0 ? moonPhase : Moon.phase(System.currentTimeMillis());
         int tint = 0xCFE9FF;
         float r = halo(c, s, paint, tint, size, light * Moon.lit(phase) / 100f) * 1.15f, x = s.sx, y = s.sy;
-        paint.setColor(HoloView.raw(tint, light * .85f));
+        paint.setColor(tone(tint, light * .85f));
         c.drawCircle(x, y, r, paint);
-        paint.setColor(HoloView.raw(0x7FA3BE, light * .55f));
+        paint.setColor(tone(0x7FA3BE, light * .55f));
         c.drawCircle(x - r * .30f, y - r * .28f, r * .26f, paint);
         c.drawCircle(x + r * .34f, y - r * .06f, r * .17f, paint);
         c.drawCircle(x - r * .10f, y + r * .42f, r * .20f, paint);
@@ -142,11 +156,11 @@ final class Sky {
         matrix.setScale(phase <= 180 ? r : -r, r);
         matrix.postTranslate(x, y);
         work.transform(matrix);
-        paint.setColor(HoloView.raw(0x0A141B, light * .93f));
+        paint.setColor(tone(0x0A141B, light * .93f));
         c.drawPath(work, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.2f * dp);
-        paint.setColor(HoloView.raw(HoloView.ICE, light * .6f));
+        paint.setColor(tone(HoloView.ICE, light * .6f));
         c.drawCircle(x, y, r, paint);
     }
 
@@ -176,10 +190,10 @@ final class Sky {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeWidth(1.5f * dp);
-        paint.setColor(HoloView.raw(0x8FD8FF, light * (front ? .8f : .45f)));
+        paint.setColor(tone(0x8FD8FF, light * (front ? .8f : .45f)));
         c.drawLines(lines, 0, ln, paint);
         paint.setStrokeWidth((front ? 3.6f : 2.6f) * dp);
-        paint.setColor(HoloView.raw(0xF2FFFF, light * (front ? .95f : .55f)));
+        paint.setColor(tone(0xF2FFFF, light * (front ? .95f : .55f)));
         c.drawPoints(dots, 0, dn, paint);
         paint.setStrokeCap(Paint.Cap.BUTT);
     }
@@ -240,7 +254,7 @@ final class Sky {
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth((flash > 0 ? 3.2f : 1.8f) * dp);
-        paint.setColor(HoloView.raw(HoloView.AMBER, light * (flash > 0 ? 1 : .55f)));
+        paint.setColor(tone(HoloView.AMBER, light * (flash > 0 ? 1 : .55f)));
         c.drawPath(work, paint);
     }
 }

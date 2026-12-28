@@ -21,6 +21,9 @@ final class Tint {
     private static final int[] chosen = {SEA, COPPER, SEA, SEA};
     private static volatile int signs = SEA;
     private static int part = SIGNS;
+    /** One of the looks in Prefs. The colours are only chosen for the city, the other looks have their own. */
+    private static volatile int look = Prefs.HOLO;
+    private static final int RED = 0xF2524A, MINT = 0x9BF0BC;
     /** The drawing asks for the same few colours all the time. */
     private static final SparseIntArray[] known = new SparseIntArray[PARTS];
 
@@ -31,6 +34,11 @@ final class Tint {
     private Tint() {}
 
     static void choose(int[] colours) {
+        choose(colours, Prefs.HOLO);
+    }
+
+    static void choose(int[] colours, int style) {
+        look = style;
         for (int i = 0; i < PARTS; i++) {
             chosen[i] = offered(i, colours[i]) ? colours[i] : i == RING ? COPPER : SEA;
             known[i].clear();
@@ -57,7 +65,7 @@ final class Tint {
         SparseIntArray cache = known[p];
         int at = cache.indexOfKey(argb);
         if (at >= 0) return cache.valueAt(at);
-        int c = shift(argb, chosen[p], chosen[RING], chosen[SIGNS]);
+        int c = look != Prefs.HOLO ? plain(argb, p) : shift(argb, chosen[p], chosen[RING], chosen[SIGNS]);
         cache.put(argb, c);
         return c;
     }
@@ -70,12 +78,48 @@ final class Tint {
 
     /** Colour of the app symbols, for any thread. */
     static int sign(int argb) {
-        return shift(argb, signs, COPPER, signs);
+        return look != Prefs.HOLO ? plain(argb, SIGNS) : shift(argb, signs, COPPER, signs);
     }
 
     /** How the given colour looks. */
     static int sample(int i) {
         return i == COPPER ? 0xFFC98A58 : i == BLACK ? 0xFF14181A : shift(0xFF6FE7E0, i, COPPER, SEA);
+    }
+
+    static boolean ink() {
+        return look == Prefs.BOOK;
+    }
+
+    static boolean flag() {
+        return look == Prefs.STAR;
+    }
+
+    private static int plain(int argb, int p) {
+        return look == Prefs.BOOK ? paper(argb, p) : green(argb, p);
+    }
+
+    /** Dark colours become dark green, bright ones almost white. */
+    private static int green(int argb, int p) {
+        if ((argb & 0xFFFFFF) == HIGHLIGHT) return argb & 0xFF000000 | MINT;
+        float[] hsv = new float[3];
+        Color.colorToHSV(argb, hsv);
+        if (hsv[1] < .02f) return argb;
+        hsv[0] = 148;
+        hsv[1] *= hsv[2] > .75f ? .12f : .9f;
+        if (p == BACK) hsv[2] = Math.min(1, hsv[2] * 1.15f);
+        return Color.HSVToColor(argb >>> 24, hsv);
+    }
+
+    /** Keeps how bright a colour is and takes the colour out of it. */
+    private static int paper(int argb, int p) {
+        if ((argb & 0xFFFFFF) == HIGHLIGHT) return argb & 0xFF000000 | RED;
+        float[] hsv = new float[3];
+        Color.colorToHSV(argb, hsv);
+        if (hsv[1] < .02f) return argb;
+        hsv[0] = p == BACK ? 350 : 41;
+        hsv[1] = p == BACK ? .12f : .07f;
+        if (p == BACK) hsv[2] *= .55f;
+        return Color.HSVToColor(argb >>> 24, hsv);
     }
 
     private static int shift(int argb, int sea, int copper, int signs) {
